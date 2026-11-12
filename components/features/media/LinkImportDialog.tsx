@@ -121,7 +121,7 @@ export function LinkImportDialog({ groupId, userId, onAdded, triggerClassName }:
     const shared = here.searchParams.get('share');
     if (!shared) return;
     here.searchParams.delete('share');
-    window.history.replaceState(null, '', here);
+    window.history.replaceState(window.history.state, '', here);
     setLink(shared);
     setOpen(true);
     void read(shared);

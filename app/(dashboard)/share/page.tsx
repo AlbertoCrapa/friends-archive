@@ -7,7 +7,6 @@
 // itself on it. One group: no question, straight through.
 // ============================================================================
 
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient, getUser } from '@/lib/supabase/server';
 import type { Group } from '@/types';
@@ -47,12 +46,16 @@ export default async function SharePage({ searchParams }: Props) {
       <ul className="divide-y divide-stone-800/60 border border-stone-800/60">
         {groups.map((g) => (
           <li key={g.id}>
-            <Link
+            {/* A plain <a>, on purpose: a client-side <Link> goes through
+                PageTransition, which mounts the group page twice (once in the
+                leaving frame, once in the arriving one). The dialog takes
+                ?share= on the first mount and the second opens on nothing. */}
+            <a
               href={target(g.id)}
               className="block px-4 py-3 text-stone-100 transition-colors hover:bg-stone-900"
             >
               {g.name}
-            </Link>
+            </a>
           </li>
         ))}
       </ul>
