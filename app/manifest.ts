@@ -14,6 +14,13 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',
+    // Puts the installed app in Android's share sheet ("Share to… → Archive").
+    // iOS ignores this. /share picks the group, then the group page reads it.
+    share_target: {
+      action: '/share',
+      method: 'GET',
+      params: { title: 'title', text: 'text', url: 'url' },
+    },
     // --color-background, so Android's launch splash hands over to the first
     // page without a change of shade.
     background_color: '#0b0b0f',

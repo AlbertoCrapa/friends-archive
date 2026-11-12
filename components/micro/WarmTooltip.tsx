@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -55,8 +56,19 @@ export function WarmTooltipGroup({
   const [payload, setPayload] = useState<Payload | null>(null);
   const [mode, setMode] = useState<'pop' | 'glide'>('pop');
   const [mounted, setMounted] = useState(false);
+  const [shift, setShift] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
   const warmUntil = useRef(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Keep the whole panel on screen: a wide label on a trigger near the edge
+  // is pushed inwards, and the arrow is moved back by the same amount.
+  useLayoutEffect(() => {
+    if (!payload || !panelRef.current) return;
+    const half = panelRef.current.offsetWidth / 2;
+    const x = Math.max(12 + half, Math.min(window.innerWidth - 12 - half, payload.x));
+    setShift(x - payload.x);
+  }, [payload]);
 
   useEffect(() => {
     setMounted(true);
@@ -95,12 +107,13 @@ export function WarmTooltipGroup({
               data-mode={mode}
               data-side={payload.side}
               style={{
-                transform: `translate3d(${payload.x}px, ${payload.y}px, 0) translate(-50%, ${
+                transform: `translate3d(${payload.x + shift}px, ${payload.y}px, 0) translate(-50%, ${
                   payload.side === 'top' ? '-100%' : '0'
                 })`,
-              }}
+                '--tip-shift': `${-shift}px`,
+              } as React.CSSProperties}
             >
-              <div className="mi-tip-panel" role="tooltip">
+              <div ref={panelRef} className="mi-tip-panel" role="tooltip">
                 <span>{payload.content}</span>
                 {payload.shortcut ? <kbd className="mi-tip-key">{payload.shortcut}</kbd> : null}
                 <span className="mi-tip-arrow" aria-hidden="true" />

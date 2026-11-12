@@ -9,7 +9,7 @@
 // one of them.
 // ============================================================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useOffline } from '@/lib/offline';
 import { Button } from '@/components/ui/button';
@@ -112,14 +112,29 @@ export function LinkImportDialog({ groupId, userId, onAdded, triggerClassName }:
 
   const toAdd = found?.filter((f) => !f.existing) ?? [];
 
+  // Arrived from the share sheet (/share → ?share=<link>): open on that link
+  // and read it. The param is taken OUT of the address as it is read, so the
+  // second instance of this dialog (one per breakpoint) finds nothing, and a
+  // refresh does not ask Gemini again.
+  useEffect(() => {
+    const here = new URL(window.location.href);
+    const shared = here.searchParams.get('share');
+    if (!shared) return;
+    here.searchParams.delete('share');
+    window.history.replaceState(null, '', here);
+    setLink(shared);
+    setOpen(true);
+    void read(shared);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+
   function reset() {
     setLink('');
     setError(null);
     setFound(null);
   }
 
-  async function read() {
-    const url = link.trim();
+  async function read(url = link.trim()) {
     if (!url || reading) return;
     setReading(true);
     setError(null);

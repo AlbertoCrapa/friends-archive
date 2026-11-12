@@ -21,6 +21,8 @@
 // landing nav and anything else that shows the brand must share them.
 // ============================================================================
 
+import { useId } from 'react';
+
 interface Props {
   /** Cap height of the name; the rings and every gap follow it. */
   size?: string;
@@ -40,7 +42,27 @@ interface Props {
  */
 const RING_STROKE = 2.25;
 
+/** The app icon's ring tints (app/icon.svg), lit from above after the 30° turn. */
+function RingGradients({ id }: { id: string }) {
+  const lit = { gradientUnits: 'userSpaceOnUse', gradientTransform: 'rotate(-30 16 10)', x1: 0, y1: 2, x2: 0, y2: 18 } as const;
+  return (
+    <defs>
+      <linearGradient id={`${id}-ink`} {...lit}>
+        <stop offset="0" stopColor="currentColor" />
+        <stop offset="1" stopColor="currentColor" stopOpacity="0.88" />
+      </linearGradient>
+      <linearGradient id={`${id}-accent`} {...lit}>
+        <stop offset="0" stopColor="#4fadff" />
+        <stop offset="1" stopColor="#2585f2" />
+      </linearGradient>
+    </defs>
+  );
+}
+
 export function Wordmark({ size, compact = false, className }: Props) {
+  // Several lockups can share a page, so each needs its own gradient ids;
+  // useId's «» would need escaping inside url(), hence the strip.
+  const id = `wm${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <span
       className={`wordmark${className ? ` ${className}` : ''}`}
@@ -57,7 +79,9 @@ export function Wordmark({ size, compact = false, className }: Props) {
         fill="none"
         strokeWidth={RING_STROKE}
         aria-hidden="true"
+        style={{ '--wm-ink': `url(#${id}-ink)`, '--wm-accent': `url(#${id}-accent)` } as React.CSSProperties}
       >
+        <RingGradients id={id} />
         {/* Turned 30° like the app icon; the box is overflow: visible. */}
         <g transform="rotate(30 16 10)">
           <circle className="wordmark-ring-ink" cx="11" cy="10" r="8" />

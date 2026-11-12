@@ -1224,9 +1224,25 @@ function FinalCta({ isSignedIn }: { isSignedIn: boolean }) {
         {/* The mark, drawn: two friends, one ring each. */}
         {/* Turned 30° like the app icon; the rings overflow the box a little. */}
         <svg viewBox="0 0 32 20" fill="none" strokeWidth={1.4} strokeLinecap="round" className="h-16 w-auto overflow-visible sm:h-20" aria-hidden>
-          <g transform="rotate(30 16 10)">
-            <motion.circle cx="11" cy="10" r="8" stroke="var(--color-text-primary)" {...draw(0)} />
-            <motion.circle cx="21" cy="10" r="8" stroke="var(--color-accent)" {...draw(0.25)} />
+          {/* The app icon's ring tints and soft shadow (app/icon.svg). */}
+          <defs>
+            <linearGradient id="cta-ink" gradientUnits="userSpaceOnUse" gradientTransform="rotate(-30 16 10)" x1="0" y1="2" x2="0" y2="18">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="1" stopColor="#e2e2e8" />
+            </linearGradient>
+            <linearGradient id="cta-accent" gradientUnits="userSpaceOnUse" gradientTransform="rotate(-30 16 10)" x1="0" y1="2" x2="0" y2="18">
+              <stop offset="0" stopColor="#4fadff" />
+              <stop offset="1" stopColor="#2585f2" />
+            </linearGradient>
+            <filter id="cta-shadow" x="-20%" y="-20%" width="140%" height="150%">
+              <feDropShadow dx="0" dy="0.5" stdDeviation="0.75" floodColor="#000" floodOpacity="0.35" />
+            </filter>
+          </defs>
+          <g filter="url(#cta-shadow)">
+            <g transform="rotate(30 16 10)">
+              <motion.circle cx="11" cy="10" r="8" stroke="url(#cta-ink)" {...draw(0)} />
+              <motion.circle cx="21" cy="10" r="8" stroke="url(#cta-accent)" {...draw(0.25)} />
+            </g>
           </g>
         </svg>
         <Reveal>

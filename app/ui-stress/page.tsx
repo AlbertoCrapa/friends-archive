@@ -10,7 +10,7 @@ import { Check, Minus, Globe, Lock, Users } from 'lucide-react';
 import type { ItemStatus, MediaItemWithDetails, MediaType } from '@/types';
 
 interface Props {
-  searchParams: Promise<{ scenario?: string; surface?: string; view?: string }>;
+  searchParams: Promise<{ scenario?: string; surface?: string; view?: string; members?: string }>;
 }
 
 type ScenarioKey = 'empty' | 'minimal' | 'typical' | 'dense' | 'overflow';
@@ -37,6 +37,12 @@ export default async function UIStressPage({ searchParams }: Props) {
   const mediaItems = buildMediaItems(itemCount);
   const consumedSet = new Set(mediaItems.filter((_, i) => i % 3 === 0).map((m) => m.id));
   const groups = buildGroups(itemCount);
+  // ?members=N swaps the archive's five friends for N, with long and short
+  // nicknames, to stress anything that lists them (the finished-meter tooltip).
+  const crowd = Math.min(60, Math.max(0, Number(params.members) || 0));
+  const archiveMembers = crowd ? crowdMembers(crowd) : ARCHIVE_MEMBERS;
+  const archiveItems = buildArchiveItems(crowd ? archiveMembers : null);
+  const archiveOptOuts = crowd ? crowdOptOuts(archiveItems, archiveMembers) : ARCHIVE_OPT_OUTS;
 
   const show = (surface: Surface) =>
     activeSurface === 'all' || activeSurface === surface;
@@ -387,14 +393,14 @@ export default async function UIStressPage({ searchParams }: Props) {
             <GroupMediaSection
               groupId="stress-group"
               groupName="Stress Archive"
-              userId={ARCHIVE_MEMBERS[0].id}
-              currentUserNickname={ARCHIVE_MEMBERS[0].nickname}
+              userId={archiveMembers[0].id}
+              currentUserNickname={archiveMembers[0].nickname}
               isMember
               isOwner
-              memberIds={ARCHIVE_MEMBERS.map((m) => m.id)}
-              members={ARCHIVE_MEMBERS}
-              notInterestedByItem={ARCHIVE_OPT_OUTS}
-              initialItems={buildArchiveItems()}
+              memberIds={archiveMembers.map((m) => m.id)}
+              members={archiveMembers}
+              notInterestedByItem={archiveOptOuts}
+              initialItems={archiveItems}
               initialConsumedSet={new Set(['arch-1', 'arch-3', 'arch-6'])}
               initialActiveType="all"
               initialPage={1}
@@ -720,8 +726,30 @@ const ARCHIVE_SEED: Array<{
   { id: 'arch-8', title: 'The Goldfinch', type: 'book', status: 'consuming', credit: 'Donna Tartt', year: 2013, isbn: '9780385534260', tags: 'long, slow burn', finishedBy: [], daysAgo: 200 },
 ];
 
-function buildArchiveItems(): MediaItemWithDetails[] {
-  return ARCHIVE_SEED.map((seed) => ({
+const CROWD_NAMES = ['maya', 'theo', 'ines', 'bruno', 'alessandra.montefiori', 'jo', 'christopher_vandenberg', 'li', 'margherita', 'oluwaseun', 'kai', 'anastasiaromanova99'];
+
+function crowdMembers(n: number) {
+  return Array.from({ length: n }, (_, i) =>
+    i === 0
+      ? ARCHIVE_MEMBERS[0]
+      : { id: `member-${i + 1}`, nickname: `${CROWD_NAMES[(i - 1) % CROWD_NAMES.length]}${i > CROWD_NAMES.length ? i : ''}` },
+  );
+}
+
+/** Roughly one member in seven steps out of each title they have not finished. */
+function crowdOptOuts(items: MediaItemWithDetails[], members: Array<{ id: string }>) {
+  return Object.fromEntries(
+    items.map((item, row) => {
+      const done = new Set(item.consumption_records?.map((r) => r.user_id));
+      return [item.id, members.filter((m, i) => (i + row) % 7 === 3 && !done.has(m.id)).map((m) => m.id)];
+    }),
+  );
+}
+
+/** With a crowd, a third of it has finished each title on top of the seed. */
+function buildArchiveItems(crowd: Array<{ id: string; nickname: string }> | null = null): MediaItemWithDetails[] {
+  const members = crowd ?? ARCHIVE_MEMBERS;
+  return ARCHIVE_SEED.map((seed, row) => ({ ...seed, finishedBy: crowd ? [...new Set([...seed.finishedBy, ...crowd.filter((_, i) => (i + row) % 3 === 0).map((m) => m.id)])] : seed.finishedBy })).map((seed) => ({
     id: seed.id,
     group_id: 'stress-group',
     title: seed.title,
@@ -745,7 +773,7 @@ function buildArchiveItems(): MediaItemWithDetails[] {
       note: null,
       created_at: new Date(Date.now() - seed.daysAgo * 43200000).toISOString(),
       updated_at: new Date(Date.now() - seed.daysAgo * 43200000).toISOString(),
-      profile: { nickname: ARCHIVE_MEMBERS.find((m) => m.id === userId)?.nickname ?? 'member' },
+      profile: { nickname: members.find((m) => m.id === userId)?.nickname ?? 'member' },
     })),
   }));
 }

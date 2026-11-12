@@ -706,7 +706,13 @@ function FinishedMeter({
   ].filter(Boolean) as string[];
 
   return (
-    <WarmTooltip content={lines.join(' · ')}>
+    <WarmTooltip
+      content={lines.map((line) => (
+        <span key={line} className="block">
+          {line}
+        </span>
+      ))}
+    >
       <div
         className={cn('flex shrink-0 cursor-default items-center gap-1.5', className)}
         aria-label={lines.join('. ')}

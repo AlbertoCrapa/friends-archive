@@ -462,12 +462,13 @@ body::before {
     color: var(--color-text-primary);
   }
 
+  /* The gradients are the app icon's (app/icon.svg); Wordmark sets the vars. */
   .wordmark-ring-accent {
-    stroke: var(--color-accent);
+    stroke: var(--wm-accent, var(--color-accent));
   }
 
   .wordmark-ring-ink {
-    stroke: currentColor;
+    stroke: var(--wm-ink, currentColor);
     transition: stroke var(--duration-standard) var(--ease-standard);
   }
 
