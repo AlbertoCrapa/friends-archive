@@ -115,7 +115,10 @@ export function getPeople(metadata: unknown, key: PersonKey): CreditedPerson[] {
   const legacyUrl = safeUrl(meta[`${key}_url`]);
 
   return names.map((name, index) => {
-    const url = safeUrl(urls[index]) ?? (index === 0 ? legacyUrl : undefined);
+    const raw = safeUrl(urls[index]) ?? (index === 0 ? legacyUrl : undefined);
+    // TMDB people have a page in the app: send them there instead of off-site.
+    const tmdbPerson = raw?.match(/^https:\/\/www\.themoviedb\.org\/person\/(\d+)/);
+    const url = tmdbPerson ? `/people/${tmdbPerson[1]}` : raw;
     return url ? { name, url } : { name };
   });
 }

@@ -45,9 +45,11 @@ export const config = {
      * Match all request paths except:
      * - _next/static (static files)
      * - _next/image (image optimisation)
-     * - favicon.ico
+     * - favicon.ico, the service worker and the manifest
+     * - /api: every route asks for the user itself and refreshes the cookie
+     *   there, so running this too was a second auth round trip per call
      * - Public assets in /public
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

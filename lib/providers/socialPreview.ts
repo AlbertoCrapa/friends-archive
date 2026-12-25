@@ -9,6 +9,8 @@
 // the visitor most sites are written to answer.
 // ============================================
 
+import { lookup } from 'node:dns/promises';
+import { BlockList } from 'node:net';
 import { fetchJson } from './http';
 
 export interface LinkPreview {
@@ -26,10 +28,8 @@ const MAX_IMAGE_BYTES = 4_000_000;
 
 /**
  * Only public web hosts. A pasted link is fetched by OUR server, so without
- * this it could be pointed at localhost or the cloud metadata address.
- * ponytail: hostname check only — a DNS name resolving to a private IP, or a
- * redirect to one, still passes. Resolve + check the address if this ever runs
- * next to anything private.
+ * this it could be pointed at localhost or the cloud metadata address. This is
+ * the cheap look at the name; fetchPublic() below checks where it resolves.
  */
 export function isPublicUrl(raw: string): URL | null {
   let url: URL;
@@ -44,6 +44,57 @@ export function isPublicUrl(raw: string): URL | null {
   if (/^\d+(\.\d+){3}$/.test(host)) return null;
   if (/\.(local|internal|localhost)$/.test(host)) return null;
   return url;
+}
+
+const PRIVATE = new BlockList();
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]] as const)
+  PRIVATE.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [['::', 96], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) PRIVATE.addSubnet(net, bits, 'ipv6');
+
+/** True for loopback, private, link-local, multicast and other non-internet addresses. */
+export function isPrivateAddress(address: string, family: number): boolean {
+  // BlockList matches IPv4-mapped IPv6 (::ffff:10.0.0.1) against the IPv4 rules.
+  return PRIVATE.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+/**
+ * GET a member-supplied URL: every hop, redirects included, must resolve to a
+ * public address, and the body is read only up to `maxBytes`.
+ * ponytail: the name is resolved again by fetch itself, so a DNS server that
+ * changes its answer in between still passes; pin the address if that matters.
+ */
+async function fetchPublic(raw: string, maxBytes: number, headers?: Record<string, string>): Promise<{ type: string; bytes: Buffer; whole: boolean } | null> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  let next = raw;
+  for (let hop = 0; hop < 5; hop++) {
+    const url = isPublicUrl(next);
+    if (!url) return null;
+    const addresses = await lookup(url.hostname, { all: true });
+    if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address, a.family))) return null;
+    const res = await fetch(url, { headers, redirect: 'manual', signal, cache: 'no-store' });
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      await res.body?.cancel();
+      next = new URL(location, url).toString();
+      continue;
+    }
+    if (!res.ok || !res.body) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        break;
+      }
+    }
+    return { type: res.headers.get('content-type')?.split(';')[0] ?? '', bytes: Buffer.concat(chunks), whole: size <= maxBytes };
+  }
+  return null;
 }
 
 interface OEmbed {
@@ -65,7 +116,7 @@ function oembedUrl(url: URL): string | null {
   return null;
 }
 
-function decodeEntities(s: string): string {
+export function decodeEntities(s: string): string {
   return s
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
@@ -77,7 +128,7 @@ function decodeEntities(s: string): string {
     .replace(/&amp;/g, '&');
 }
 
-const stripTags = (html: string) => decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+export const stripTags = (html: string) => decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 /** og:/twitter:/description meta tags, whatever order the attributes come in. */
 export function readMetaTags(html: string): Record<string, string> {
@@ -95,14 +146,8 @@ export function readMetaTags(html: string): Record<string, string> {
 
 async function fetchText(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': BOT_UA, Accept: 'text/html,*/*' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    return (await res.text()).slice(0, MAX_HTML_BYTES);
+    const page = await fetchPublic(url, MAX_HTML_BYTES, { 'User-Agent': BOT_UA, Accept: 'text/html,*/*' });
+    return page?.bytes.toString('utf8') ?? null;
   } catch {
     return null;
   }
@@ -139,15 +184,10 @@ export async function fetchLinkPreview(raw: string): Promise<LinkPreview | null>
 export async function fetchImageBase64(
   raw: string
 ): Promise<{ mimeType: string; data: string } | null> {
-  const url = isPublicUrl(raw);
-  if (!url) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
-    const mimeType = res.headers.get('content-type')?.split(';')[0] ?? '';
-    if (!res.ok || !mimeType.startsWith('image/')) return null;
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength > MAX_IMAGE_BYTES) return null;
-    return { mimeType, data: Buffer.from(bytes).toString('base64') };
+    const image = await fetchPublic(raw, MAX_IMAGE_BYTES);
+    if (!image?.whole || !image.type.startsWith('image/')) return null;
+    return { mimeType: image.type, data: image.bytes.toString('base64') };
   } catch {
     return null;
   }

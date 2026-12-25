@@ -921,6 +921,12 @@
     --st-offset: 16px;
   }
 }
+/* Phones: clear the bottom tab bar (h-14) as well. */
+@media (max-width: 639px) {
+  .mi-toast-dock {
+    bottom: calc(var(--st-offset) + 56px + env(safe-area-inset-bottom, 0px));
+  }
+}
 
 .mi-toast {
   --st-bg: #27272a;

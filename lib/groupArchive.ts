@@ -213,7 +213,7 @@ const MAX_GENRE_LENGTH = 255;
 const isBlank = (value: unknown) =>
   value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
 
-function parseItem(entry: unknown): { item: ArchiveItem } | { reason: string } {
+export function parseItem(entry: unknown): { item: ArchiveItem } | { reason: string } {
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
     return { reason: 'not an object' };
   }
@@ -366,14 +366,14 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
-const YEAR_KEY: Record<MediaType, string> = {
+export const YEAR_KEY: Record<MediaType, string> = {
   movie: 'release_year',
   tv_series: 'release_year',
   book: 'publication_year',
   video_game: 'release_year',
 };
 
-const PEOPLE_KEY: Record<MediaType, string> = {
+export const PEOPLE_KEY: Record<MediaType, string> = {
   movie: 'director',
   tv_series: 'creator',
   book: 'author',

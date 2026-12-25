@@ -777,8 +777,7 @@ function MetaSummary({ item }: { item: MediaItem }) {
             {person.url ? (
               <a
                 href={person.url}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...(person.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
                 onClick={(event) => event.stopPropagation()}
                 className="underline decoration-dotted underline-offset-2 transition-colors hover:text-amber-400"
               >

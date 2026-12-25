@@ -13,7 +13,6 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 
 function revalidateGroupViews(groupId: string) {
-  revalidatePath('/discover');
   revalidatePath('/dashboard');
   revalidatePath(`/groups/${groupId}`);
   revalidatePath(`/groups/${groupId}/settings`);

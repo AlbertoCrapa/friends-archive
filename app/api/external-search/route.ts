@@ -8,9 +8,14 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { searchExternal } from '@/lib/providers';
+import { rateGuard } from '@/lib/rateGuard';
 import type { MediaType } from '@/types';
 
 const VALID_TYPES: MediaType[] = ['movie', 'tv_series', 'book', 'video_game'];
+
+/** Typing is debounced on the client; an import does one search per title. RAWG's
+ *  key is 20,000 calls a month for everyone, so a loop must not get through. */
+const overBudget = rateGuard(120, 60_000);
 
 export async function GET(request: Request) {
   // Require an authenticated session so our provider keys aren't an open proxy.
@@ -22,9 +27,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ results: [] }, { status: 401 });
   }
 
+  if (overBudget(user.id)) {
+    return NextResponse.json({ results: [] }, { status: 429 });
+  }
+
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type');
-  const query = searchParams.get('q') ?? '';
+  const query = (searchParams.get('q') ?? '').slice(0, 200);
 
   if (!type || !VALID_TYPES.includes(type as MediaType)) {
     return NextResponse.json({ results: [] }, { status: 400 });

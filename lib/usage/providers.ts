@@ -6,7 +6,7 @@
 // limits — nothing else in the meter knows a provider by name.
 // ============================================
 
-export type ApiProvider = 'tmdb' | 'rawg' | 'openlibrary' | 'gemini';
+export type ApiProvider = 'tmdb' | 'rawg' | 'openlibrary' | 'gemini' | 'omdb';
 
 export interface ProviderMeter {
   id: ApiProvider;
@@ -69,6 +69,14 @@ export const PROVIDER_METERS: ProviderMeter[] = [
     dashboardUrl: 'https://aistudio.google.com/usage',
     note: 'Reads pasted social links. Free tier is a per-day request cap set by Google — check their console for today’s number.',
   },
+  {
+    id: 'omdb',
+    label: 'OMDb',
+    keyEnv: 'OMDB_API_KEY',
+    quota: { calls: 1_000, per: 'day', label: '1,000 / day (free tier)' },
+    dashboardUrl: 'https://www.omdbapi.com/apikey.aspx',
+    note: 'IMDb, Rotten Tomatoes and Metacritic scores. A new key does nothing until the link in their email is opened.',
+  },
 ];
 
 export const METER_BY_ID: Record<ApiProvider, ProviderMeter> = Object.fromEntries(
@@ -89,6 +97,7 @@ export function providerForUrl(url: string): ApiProvider | null {
   if (host === 'api.themoviedb.org') return 'tmdb';
   if (host === 'api.rawg.io') return 'rawg';
   if (host === 'openlibrary.org') return 'openlibrary';
+  if (host === 'www.omdbapi.com') return 'omdb';
   if (host === 'generativelanguage.googleapis.com') return 'gemini';
   return null;
 }

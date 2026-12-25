@@ -140,6 +140,30 @@ async function loadStory(externalId: string): Promise<ItemStory | null> {
   return request;
 }
 
+/**
+ * One story, through every cache above. For whoever needs several at once.
+ *
+ * A miss is remembered for the SESSION only, never written to storage: Open
+ * Library answers 503 often enough that one bad minute on their side would
+ * leave a book blank for a week. In memory it still stops the same open from
+ * asking twice, and a reload tries again.
+ */
+export async function getStory(externalId: string): Promise<ItemStory | null> {
+  const cached = memory.get(externalId) ?? readStored(externalId);
+  if (cached) {
+    memory.set(externalId, cached);
+    return cached.story;
+  }
+  const story = await loadStory(externalId);
+  const entry: Entry = { story, at: Date.now() };
+  memory.set(externalId, entry);
+  if (story) {
+    writeStored(externalId, entry);
+    pruneStored();
+  }
+  return story;
+}
+
 export type StoryState = 'none' | 'loading' | 'ready' | 'unavailable';
 
 /**
@@ -166,19 +190,7 @@ export function useItemStory(externalId: string | null, enabled: boolean) {
 
     let alive = true;
     setState('loading');
-    void loadStory(externalId).then((next) => {
-      const entry: Entry = { story: next, at: Date.now() };
-      // A miss is remembered for the SESSION only, never written to storage.
-      //
-      // Open Library in particular answers 503 often enough that we measured it
-      // while building this — persisting "nothing to say" would leave a book
-      // blank for a month because of one bad minute on their side. In memory it
-      // still stops the same open from asking twice, and a reload tries again.
-      memory.set(externalId, entry);
-      if (next) {
-        writeStored(externalId, entry);
-        pruneStored();
-      }
+    void getStory(externalId).then((next) => {
       if (!alive) return;
       setStory(next);
       setState(next ? 'ready' : 'unavailable');

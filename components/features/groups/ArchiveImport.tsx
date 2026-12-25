@@ -328,7 +328,7 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-4 bottom-4 sm:left-8 sm:bottom-8 z-[999998] flex items-center gap-2.5 px-3.5 py-2 bg-[#27272a] text-stone-100 text-xs shadow-lg"
+          className="fixed left-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:left-8 sm:bottom-8 z-[999998] flex items-center gap-2.5 px-3.5 py-2 bg-[#27272a] text-stone-100 text-xs shadow-lg"
         >
           <Spinner className="h-3.5 w-3.5" />
           <span>

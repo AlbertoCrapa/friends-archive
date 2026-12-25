@@ -1,0 +1,130 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { createClient, getUser } from '@/lib/supabase/server';
+import { getPerson } from '@/lib/people';
+import { PersonWorks } from '@/components/features/people/PersonWorks';
+import { Rail } from '@/components/features/home/Rail';
+import { FollowButton } from '@/components/features/people/FollowButton';
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const person = await getPerson(Number((await params).id));
+  return { title: person?.name ?? 'Person' };
+}
+
+const age = (born: string, died: string | null) => {
+  const end = died ? new Date(died) : new Date();
+  const b = new Date(born);
+  return end.getFullYear() - b.getFullYear() - (end < new Date(end.getFullYear(), b.getMonth(), b.getDate()) ? 1 : 0);
+};
+
+export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+  const person = await getPerson(Number((await params).id));
+  if (!person) notFound();
+
+  const user = await getUser();
+  // The layout redirects signed-out visitors; pages render alongside it.
+  if (!user) return null;
+  const supabase = await createClient();
+  const [{ data: memberships }, { data: fav }] = await Promise.all([
+    supabase.from('group_members').select('groups (id, name)').eq('user_id', user.id),
+    // Errors (table not created yet) read as "not following".
+    supabase.from('favourite_people').select('person_id').eq('user_id', user.id).eq('person_id', person.id).maybeSingle(),
+  ]);
+  const groups = (memberships ?? [])
+    .map((m) => m.groups as unknown as { id: string; name: string } | null)
+    .filter((g): g is { id: string; name: string } => !!g);
+
+  // Their work that is already in your groups.
+  const ids = [...new Set([...person.acting, ...person.crew].map((c) => c.external_id))].slice(0, 300);
+  const { data: owned } = groups.length && ids.length
+    ? await supabase
+        .from('media_items')
+        .select('id, title, group_id, external_id')
+        .in('group_id', groups.map((g) => g.id))
+        .in('external_id', ids)
+    : { data: [] as Array<{ id: string; title: string; group_id: string; external_id: string }> };
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+
+  return (
+    <article className="space-y-10">
+      {/* Hero: their best-known film's still, washed into the page. */}
+      <header className="relative -mx-6 -mt-8 overflow-hidden">
+        {person.knownFor.find((c) => c.backdrop)?.backdrop && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={person.knownFor.find((c) => c.backdrop)!.backdrop!}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-40 blur-[2px]"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-[#0b0b0f]/70 to-[#0b0b0f]/20" />
+        <div className="relative flex items-end gap-5 px-6 pb-6 pt-28 sm:pt-40">
+          {person.photo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={person.photo}
+              alt={person.name}
+              className="h-36 w-28 shrink-0 rounded-[var(--radius-lg,14px)] border border-white/10 object-cover shadow-2xl sm:h-52 sm:w-40"
+            />
+          )}
+          <div className="min-w-0 space-y-2 pb-1">
+            {person.department && (
+              <span className="inline-block rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-stone-200 ring-1 ring-white/15">
+                {person.department === 'Acting' ? 'Actor' : person.department}
+              </span>
+            )}
+            <h1 className="text-3xl font-semibold leading-tight tracking-tight text-stone-50 sm:text-5xl">{person.name}</h1>
+            <p className="text-sm text-stone-300">
+              {[
+                person.born &&
+                  `Born ${new Date(person.born).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` +
+                    (person.died ? '' : ` (${age(person.born, null)})`),
+                person.died &&
+                  `Died ${new Date(person.died).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` +
+                    (person.born ? ` (${age(person.born, person.died)})` : ''),
+                person.birthplace,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <div className="pt-1">
+              <FollowButton id={person.id} name={person.name} photo={person.photo} initial={!!fav} />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {person.bio && (
+        <details className="group max-w-3xl">
+          <summary className="cursor-pointer list-none text-[15px] leading-relaxed text-stone-300">
+            <span className="line-clamp-4 group-open:line-clamp-none whitespace-pre-line">{person.bio}</span>
+            <span className="mt-1 inline-block text-sm text-stone-500 group-open:hidden">Read more</span>
+          </summary>
+        </details>
+      )}
+
+      {owned && owned.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold tracking-tight text-stone-100">In your groups</h2>
+          <ul className="flex flex-wrap gap-2">
+            {owned.map((o) => (
+              <li key={o.id}>
+                <Link
+                  href={`/groups/${o.group_id}?item=${o.id}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-stone-700 px-3.5 text-sm text-stone-200 hover:border-stone-500"
+                >
+                  {o.title} <span className="text-stone-500">· {groupName.get(o.group_id)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <Rail title="Known for" works={person.knownFor} variant="wide" groups={groups} userId={user.id} />
+      <PersonWorks acting={person.acting} crew={person.crew} groups={groups} userId={user.id} />
+
+      <p className="text-xs text-stone-500">Data from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </article>
+  );
+}

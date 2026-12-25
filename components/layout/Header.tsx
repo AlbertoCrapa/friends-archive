@@ -10,18 +10,21 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { JoinRequestsBell } from '@/components/features/groups/JoinRequestsBell';
-import { PrimaryNavButton } from '@/components/layout/PrimaryNavButton';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { HideOnScrollHeader } from '@/components/layout/HideOnScrollHeader';
 import { SignOutMenuItem } from '@/components/layout/SignOutMenuItem';
 import { requireAdmin } from '@/lib/admin';
 import { Gauge, User } from 'lucide-react';
-import type { PendingJoinRequest, AcceptedJoinRequest } from '@/types';
+import type { PendingJoinRequest, AcceptedJoinRequest, ActivityNotification } from '@/types';
 
 // How long an "accepted" notification stays in the bell after the owner
 // approves. Derived from resolved_at — there is no read/unread bookkeeping
 // (see DATA_MODEL § 6.6), so a time window keeps the list from growing forever.
 const ACCEPTED_NOTIFICATION_WINDOW_DAYS = 14;
+
+// The bell shows the newest stored notifications; older ones are still in the
+// table, just not worth a scroll.
+const ACTIVITY_LIMIT = 30;
 
 async function signOut() {
   'use server';
@@ -37,6 +40,7 @@ export async function Header() {
   let nickname: string | null = null;
   let pendingRequests: PendingJoinRequest[] = [];
   let acceptedRequests: AcceptedJoinRequest[] = [];
+  let activity: ActivityNotification[] = [];
   let isAdmin = false;
   if (user) {
     const acceptedSince = new Date(
@@ -45,7 +49,7 @@ export async function Header() {
 
     // All at once: none of these needs another's answer, and in a row they
     // were four round trips between opening the app and seeing the header.
-    const [admin, { data: profile }, { data: requestRows }, { data: acceptedRows }] =
+    const [admin, { data: profile }, { data: requestRows }, { data: acceptedRows }, { data: activityRows }] =
       await Promise.all([
         // The only way into /admin from inside the app. Everyone else's menu
         // has no idea the page exists, and the page itself 404s for them.
@@ -67,6 +71,13 @@ export async function Header() {
           .eq('status', 'approved')
           .gte('resolved_at', acceptedSince)
           .order('resolved_at', { ascending: false }),
+        // Stored notifications: what the group did while you were away.
+        supabase
+          .from('notifications')
+          .select('id, type, group_id, payload, read_at, created_at, actor:profiles!notifications_actor_id_fkey(nickname)')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(ACTIVITY_LIMIT),
       ]);
     isAdmin = admin !== null;
     nickname = profile?.nickname ?? null;
@@ -82,6 +93,16 @@ export async function Header() {
         created_at: row.created_at,
       };
     });
+
+    activity = (activityRows ?? []).map((row) => ({
+      id: row.id,
+      type: row.type as ActivityNotification['type'],
+      group_id: row.group_id,
+      actor_nickname: (row.actor as unknown as { nickname: string } | null)?.nickname ?? null,
+      payload: (row.payload ?? {}) as ActivityNotification['payload'],
+      read_at: row.read_at,
+      created_at: row.created_at,
+    }));
 
     acceptedRequests = (acceptedRows ?? []).map((row) => {
       const groupRel = row.groups as unknown as { name: string };
@@ -107,9 +128,17 @@ export async function Header() {
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2">
-          <PrimaryNavButton />
+          <Link href="/dashboard" className="hidden sm:inline-flex">
+            <Button variant="ghost" size="sm">Home</Button>
+          </Link>
+          <Link href="/news" className="hidden sm:inline-flex">
+            <Button variant="ghost" size="sm">News</Button>
+          </Link>
+          <Link href="/cinemas" className="hidden sm:inline-flex">
+            <Button variant="ghost" size="sm">Cinemas</Button>
+          </Link>
 
-          {user && <JoinRequestsBell requests={pendingRequests} accepted={acceptedRequests} />}
+          {user && <JoinRequestsBell requests={pendingRequests} accepted={acceptedRequests} activity={activity} />}
 
           {user ? (
             <DropdownMenu>
@@ -132,7 +161,7 @@ export async function Header() {
                   <DropdownMenuItem asChild>
                     <Link href="/admin" className="flex items-center gap-2 cursor-pointer">
                       <Gauge className="h-3 w-3" />
-                      API usage
+                      Admin
                     </Link>
                   </DropdownMenuItem>
                 )}

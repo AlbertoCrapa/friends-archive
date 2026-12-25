@@ -13,19 +13,63 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { approveJoinRequest, declineJoinRequest } from '@/app/actions/join-requests';
-import { Bell, Check, X, PartyPopper } from 'lucide-react';
-import type { PendingJoinRequest, AcceptedJoinRequest } from '@/types';
+import { markNotificationsRead } from '@/app/actions/notifications';
+import { formatRelativeDate } from '@/lib/utils';
+import { Bell, Check, X, PartyPopper, Plus, MessageCircle, Trash2, Megaphone } from 'lucide-react';
+import type { PendingJoinRequest, AcceptedJoinRequest, ActivityNotification } from '@/types';
 
 interface Props {
   requests: PendingJoinRequest[];
   accepted?: AcceptedJoinRequest[];
+  activity?: ActivityNotification[];
+}
+
+const ACTIVITY_ICON = {
+  item_added: Plus,
+  comment_added: MessageCircle,
+  item_deleted: Trash2,
+  generic: Megaphone,
+} as const;
+
+/** Where a notification leads: the title itself when there is one to open. */
+function hrefOf(n: ActivityNotification): string | null {
+  if (n.type === 'generic') return n.payload.href ?? null;
+  if (!n.group_id) return null;
+  const single = n.type === 'comment_added' || (n.type === 'item_added' && (n.payload.count ?? 1) === 1);
+  return single && n.payload.item_id ? `/groups/${n.group_id}?item=${n.payload.item_id}` : `/groups/${n.group_id}`;
+}
+
+function ActivityText({ n }: { n: ActivityNotification }) {
+  const who = <span className="font-medium text-stone-100">{n.actor_nickname ?? 'Someone'}</span>;
+  const title = <span className="text-stone-100">{n.payload.item_title}</span>;
+  if (n.type === 'generic') {
+    return (
+      <>
+        <span className="font-medium text-stone-100">{n.payload.title}</span>
+        {n.payload.body ? <span className="block text-stone-400">{n.payload.body}</span> : null}
+      </>
+    );
+  }
+  if (n.type === 'comment_added') {
+    return (
+      <>
+        {who} commented on {title}
+        {n.payload.excerpt ? <span className="block truncate text-stone-400">“{n.payload.excerpt}”</span> : null}
+      </>
+    );
+  }
+  if (n.type === 'item_deleted') return <>{who} deleted {title}</>;
+  const count = n.payload.count ?? 1;
+  return count > 1 ? <>{who} added {count} titles, latest {title}</> : <>{who} added {title}</>;
 }
 
 /**
- * Notification bell. Shows two kinds of notification:
+ * Notification bell. Shows three kinds of notification:
  *  - pending access requests for groups the current user owns (with inline
- *    approve / decline), and
- *  - groups the current user was recently *accepted* into, as a requester.
+ *    approve / decline),
+ *  - groups the current user was recently *accepted* into, as a requester, and
+ *  - stored activity (public.notifications): titles added, deleted, commented
+ *    on, and generic announcements. Opening the bell marks them read.
  */
 const DISMISSED_ACCEPTED_KEY = 'fa:dismissed-accepted';
 
@@ -39,7 +83,7 @@ function readDismissed(): string[] {
   }
 }
 
-export function JoinRequestsBell({ requests, accepted = [] }: Props) {
+export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Props) {
   const [isPending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -78,7 +122,19 @@ export function JoinRequestsBell({ requests, accepted = [] }: Props) {
     [accepted, dismissed],
   );
 
-  const totalCount = requests.length + visibleAccepted.length;
+  // Opening the bell reads everything in it. The rows keep their "new" dot
+  // until the next visit so you can still see what just arrived.
+  const [seen, setSeen] = useState(false);
+  const unread = seen ? 0 : activity.filter((n) => !n.read_at).length;
+  useEffect(() => setSeen(false), [activity]);
+
+  function onOpenChange(open: boolean) {
+    if (!open || unread === 0) return;
+    setSeen(true);
+    void markNotificationsRead();
+  }
+
+  const totalCount = requests.length + visibleAccepted.length + unread;
 
   function resolve(action: 'approve' | 'decline', request: PendingJoinRequest) {
     setBusyId(request.id);
@@ -106,7 +162,7 @@ export function JoinRequestsBell({ requests, accepted = [] }: Props) {
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -126,7 +182,7 @@ export function JoinRequestsBell({ requests, accepted = [] }: Props) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
-        {totalCount === 0 ? (
+        {totalCount === 0 && activity.length === 0 ? (
           <>
             <DropdownMenuLabel>
               <span className="text-stone-400">Notifications</span>
@@ -138,6 +194,47 @@ export function JoinRequestsBell({ requests, accepted = [] }: Props) {
           </>
         ) : (
           <div className="max-h-96 overflow-y-auto">
+            {activity.length > 0 && (
+              <>
+                <DropdownMenuLabel>
+                  <span className="text-stone-400">Activity</span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {activity.map((n) => {
+                  const Icon = ACTIVITY_ICON[n.type] ?? Megaphone;
+                  const href = hrefOf(n);
+                  const body = (
+                    <>
+                      <Icon className="h-3.5 w-3.5 mt-0.5 shrink-0 text-stone-400" />
+                      <p className="min-w-0 flex-1 text-[12px] leading-snug text-stone-300">
+                        <ActivityText n={n} />
+                        <span className="block text-[11.5px] text-stone-500">
+                          {[n.payload.group_name, formatRelativeDate(n.created_at)].filter(Boolean).join(' · ')}
+                        </span>
+                      </p>
+                      {!n.read_at && (
+                        <span
+                          aria-label="New"
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: 'var(--color-accent)' }}
+                        />
+                      )}
+                    </>
+                  );
+                  const row = 'flex items-start gap-2 px-2 py-2.5 border-b border-stone-800/30 last:border-b-0';
+                  return href ? (
+                    <Link key={n.id} href={href} className={`${row} hover:bg-stone-800/30 transition-colors`}>
+                      {body}
+                    </Link>
+                  ) : (
+                    <div key={n.id} className={row}>
+                      {body}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
             {visibleAccepted.length > 0 && (
               <>
                 <DropdownMenuLabel>

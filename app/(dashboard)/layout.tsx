@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { getUser } from '@/lib/supabase/server';
+import { createClient, getUser } from '@/lib/supabase/server';
+import { BottomNav } from '@/components/layout/BottomNav';
 import { Header } from '@/components/layout/Header';
 import { PageTransition } from '@/components/layout/PageTransition';
 import { InstalledApp } from '@/components/features/groups/OfflineApp';
@@ -14,14 +15,18 @@ export default async function DashboardLayout({
   if (!user) {
     redirect('/login');
   }
+  const supabase = await createClient();
+  const { data: profile } = await supabase.from('profiles').select('nickname').eq('id', user.id).maybeSingle();
 
   return (
     <div className="min-h-screen">
       <InstalledApp renderedAt={Date.now()} />
       <Header />
       <PageTransition>
-        <main className="max-w-6xl mx-auto px-6 py-8">{children}</main>
+        {/* Bottom padding clears the phone tab bar. */}
+        <main className="max-w-6xl mx-auto px-6 py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-8">{children}</main>
       </PageTransition>
+      <BottomNav nickname={profile?.nickname ?? null} />
     </div>
   );
 }

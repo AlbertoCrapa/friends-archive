@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { createClient, getUser } from '@/lib/supabase/server';
+import { GroupRecommendations } from '@/components/features/home/GroupRecommendations';
 import { GroupMediaLoader } from '@/components/features/media/GroupMediaLoader';
 import { RequestAccessPanel } from '@/components/features/groups/RequestAccessPanel';
 import { ShareGroupButton } from '@/components/features/groups/ShareGroupButton';
@@ -86,10 +87,10 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
         <div className="mt-6 flex justify-center">
           <RequestAccessPanel groupId={groupId} requestStatus={requestStatus} />
         </div>
-        <Link href="/discover" className="mt-4 inline-flex">
+        <Link href="/dashboard#public-groups" className="mt-4 inline-flex">
           <Button variant="ghost" size="sm" className="gap-2">
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Discover
+            Back to public groups
           </Button>
         </Link>
       </div>
@@ -106,11 +107,11 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
       {/* Group header — renders immediately */}
       <header className="space-y-3">
         <Link
-          href={isMember ? '/dashboard' : '/discover'}
+          href={isMember ? '/dashboard' : '/dashboard#public-groups'}
           className="inline-flex items-center gap-1.5 text-[12.5px] text-stone-500 transition-colors hover:text-stone-200"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          {isMember ? 'My archives' : 'Discover'}
+          {isMember ? 'My archives' : 'Public groups'}
         </Link>
 
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -178,6 +179,15 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
           initialView={rawView === 'grid' || rawView === 'stats' ? rawView : 'list'}
         />
       </Suspense>
+
+      {/* After the list, never before it: the catalogue is the page. */}
+      {isMember && (
+        <Suspense fallback={null}>
+          <div className="mt-12">
+            <GroupRecommendations groupId={groupId} groupName={group.name} userId={user.id} />
+          </div>
+        </Suspense>
+      )}
     </div>
   );
 }

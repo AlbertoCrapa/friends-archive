@@ -25,6 +25,7 @@ const PROVIDER_CONFIG: ChartConfig = {
   openlibrary: { label: 'Open Library', color: 'var(--chart-book)' },
   // Not a shelf of its own — it reads links for all of them. The one hue left.
   gemini: { label: 'Gemini', color: 'var(--chart-tv_series)' },
+  omdb: { label: 'OMDb', color: 'var(--color-stone-400)' },
 };
 
 /** Where a gauge stops being informative and starts being a warning. */
@@ -56,9 +57,9 @@ export function ApiUsageDashboard({ report }: { report: UsageReport }) {
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-stone-50">
+          <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-stone-50">
             API usage
-          </h1>
+          </h2>
           <p className="mt-1 max-w-2xl text-[13px] leading-snug text-stone-500">
             Every call this app makes to an outside provider, counted where it
             leaves us. The provider&apos;s own dashboard is still the billing
@@ -128,7 +129,7 @@ export function ApiUsageDashboard({ report }: { report: UsageReport }) {
               />
               <YAxis tickLine={false} axisLine={false} width={46} allowDecimals={false} />
               <ChartTooltip content={<ChartTooltipContent />} />
-              {(['tmdb', 'rawg', 'openlibrary', 'gemini'] as const).map((key) => (
+              {(['tmdb', 'rawg', 'openlibrary', 'gemini', 'omdb'] as const).map((key) => (
                 <Area
                   key={key}
                   type="monotone"

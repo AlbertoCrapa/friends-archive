@@ -1,5 +1,8 @@
 'use client';
 
+import { CastRow } from './CastRow';
+import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
+
 // ============================================================================
 // ItemSheet — what happens when you actually click one.
 //
@@ -491,8 +494,7 @@ function SheetBody({
                           {person.url ? (
                             <a
                               href={person.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              {...(person.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
                               className="text-stone-300 underline decoration-dotted underline-offset-2 hover:text-amber-400"
                             >
                               {person.name}
@@ -528,7 +530,9 @@ function SheetBody({
 
             <Synopsis text={story?.synopsis} state={storyState} hasLink={!!item.external_id} />
 
-            {story?.people && story.people.length > 0 ? (
+            {story?.cast && story.cast.length > 0 ? (
+              <CastRow cast={story.cast} />
+            ) : story?.people && story.people.length > 0 ? (
               <section className="mt-5">
                 <h3 className="label-quiet">With</h3>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-stone-300">
@@ -543,6 +547,10 @@ function SheetBody({
               source={story?.where_source}
               type={item.type}
             />
+
+            {/* A recent film: if it's on near you, how to go and see it. Renders
+                nothing when it isn't, so older titles never show an empty box. */}
+            {maybeInCinemas(item.type, year) && <CinemaShowtimes title={item.title} quiet />}
 
             {tags.length > 0 ? (
               <section className="mt-5">
@@ -898,7 +906,7 @@ const WHERE_KIND_LABEL: Record<WhereEntry['kind'], string | null> = {
  * claim than we are entitled to make. Every chip is a link out, so this is
  * the only place on the sheet that can end the evening's argument.
  */
-function WhereToGet({
+export function WhereToGet({
   where,
   country,
   source,
@@ -970,7 +978,7 @@ function WhereToGet({
 }
 
 /** The synopsis, clamped to four lines until asked to open. */
-function Synopsis({
+export function Synopsis({
   text,
   state,
   hasLink,

@@ -839,3 +839,21 @@ body::before {
     scroll-behavior: auto !important;
   }
 }
+
+/* Cinema map pins (Mapbox markers are plain DOM, outside Tailwind's reach). */
+.cinema-pin {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #4fadff, #2585f2);
+  border: 2px solid #0b0b0f;
+  box-shadow: 0 0 0 1px rgba(79, 173, 255, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cinema-pin:hover,
+.cinema-pin:focus-visible {
+  transform: scale(1.35);
+  outline: none;
+}

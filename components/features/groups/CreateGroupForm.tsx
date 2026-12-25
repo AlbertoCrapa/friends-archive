@@ -108,8 +108,8 @@ export function CreateGroupForm() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="private">Private — hidden from Discover; content visible to members only</SelectItem>
-            <SelectItem value="public">Public — listed on Discover; anyone can view, joining needs your approval</SelectItem>
+            <SelectItem value="private">Private — not listed on Home; content visible to members only</SelectItem>
+            <SelectItem value="public">Public — listed on Home; anyone can view, joining needs your approval</SelectItem>
           </SelectContent>
         </Select>
       </div>

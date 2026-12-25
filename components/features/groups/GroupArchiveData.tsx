@@ -13,7 +13,8 @@ import {
   DialogDescription,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Download, Upload, BookMarked } from 'lucide-react';
+import { Download, Upload, BookMarked, Sparkles } from 'lucide-react';
+import { SmartImport } from '@/components/features/groups/SmartImport';
 import {
   buildArchive,
   parseArchive,
@@ -100,6 +101,7 @@ export function GroupArchiveData({ group, userId }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState(false);
   const [banner, setBanner] = useState<Banner | null>(null);
+  const [smartOpen, setSmartOpen] = useState(false);
 
   async function handleExport() {
     setBanner(null);
@@ -213,12 +215,17 @@ export function GroupArchiveData({ group, userId }: Props) {
   return (
     <div className="space-y-4">
       <p className="text-stone-500 text-sm font-light leading-relaxed">
-        Download the full catalogue of this group as a JSON file, or import one.
-        Imported items are looked up online and filled in like a manual add;
-        items already in the group are not duplicated, they only fill in missing details.
+        Import a list in any format — AI reads it and shows you what it found before anything is saved —
+        or download the full catalogue as a JSON file. Imported items are looked up online and filled in
+        like a manual add; items already in the group are not duplicated, they only fill in missing details.
       </p>
 
       <div className="flex items-center gap-3 flex-wrap">
+        <Button size="sm" className="gap-2" onClick={() => setSmartOpen(true)} disabled={exporting || importing}>
+          <Sparkles className="h-3.5 w-3.5" />
+          Import any list
+        </Button>
+
         <Button
           variant="outline"
           size="sm"
@@ -231,14 +238,15 @@ export function GroupArchiveData({ group, userId }: Props) {
         </Button>
 
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           className="gap-2"
           onClick={() => fileInputRef.current?.click()}
           disabled={exporting || importing}
+          title="Imports an archive file exactly as written, without AI"
         >
           {importing ? <Spinner className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-          Import JSON
+          Exact import (no AI)
         </Button>
 
         <Dialog>
@@ -414,6 +422,8 @@ export function GroupArchiveData({ group, userId }: Props) {
       />
 
       {banner && <FormBanner message={banner.message} variant={banner.variant} />}
+
+      <SmartImport open={smartOpen} onOpenChange={setSmartOpen} group={group} userId={userId} />
     </div>
   );
 }

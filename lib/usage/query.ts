@@ -44,6 +44,7 @@ export interface UsageDay {
   rawg: number;
   openlibrary: number;
   gemini: number;
+  omdb: number;
   errors: number;
 }
 
@@ -160,6 +161,7 @@ export async function getUsageReport(): Promise<UsageReport> {
       rawg: forDay.find((r) => r.provider === 'rawg')?.upstream_calls ?? 0,
       openlibrary: forDay.find((r) => r.provider === 'openlibrary')?.upstream_calls ?? 0,
       gemini: forDay.find((r) => r.provider === 'gemini')?.upstream_calls ?? 0,
+      omdb: forDay.find((r) => r.provider === 'omdb')?.upstream_calls ?? 0,
       errors: forDay.reduce((sum, r) => sum + r.errors, 0),
     });
   }

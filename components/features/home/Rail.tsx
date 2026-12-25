@@ -1,0 +1,283 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useToast } from '@/components/ui/toast';
+import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
+import { TitleSheet, type SheetGroup } from '@/components/features/home/TitleSheet';
+import type { RailWork } from '@/lib/home';
+
+export type RailGroup = SheetGroup;
+
+/**
+ * How a rail looks — each kind of list gets its own shape, so Home reads as
+ * sections rather than one long shelf:
+ *   feature  big landscape stills (in cinemas now)
+ *   poster   classic posters (streaming, recommendations)
+ *   ranked   posters with a big rank number (what everyone watches)
+ *   wide     landscape key art (games)
+ *   book     smaller covers with a spine shadow (books)
+ */
+export type RailVariant = 'feature' | 'poster' | 'ranked' | 'wide' | 'book';
+
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+const CARD_W: Record<RailVariant, string> = {
+  feature: 'w-[82vw] max-w-[26rem]',
+  poster: 'w-32 sm:w-36',
+  ranked: 'w-40 sm:w-44',
+  wide: 'w-72 sm:w-80',
+  book: 'w-24 sm:w-28',
+};
+
+function QuickAdd({ work, groups, onAdd }: { work: RailWork; groups: RailGroup[]; onAdd: (g: RailGroup) => void }) {
+  // Radix opens a menu on pointer DOWN, so a swipe that starts on the "+"
+  // would pop it open mid-scroll. Opening on click instead: a click only
+  // fires when the finger lifts where it landed, never at the end of a drag.
+  const [open, setOpen] = useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          aria-label={`Add ${work.title} to a group`}
+          className="absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-stone-950/75 text-stone-100 ring-1 ring-white/10 backdrop-blur transition-transform hover:scale-105 active:scale-95"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="truncate">Add “{work.title}” to…</DropdownMenuLabel>
+        {groups.length === 0 ? (
+          <DropdownMenuItem disabled>Create a group first</DropdownMenuItem>
+        ) : (
+          groups.map((g) => (
+            <DropdownMenuItem key={g.id} onSelect={() => onAdd(g)} className="cursor-pointer">
+              {g.name}
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVariant; rank: number; dated: boolean }) {
+  const landscape = variant === 'feature' || variant === 'wide';
+  const src = landscape ? work.backdrop ?? work.image : work.image;
+  return (
+    <>
+      <span
+        className={`relative block overflow-hidden border border-white/[0.06] bg-stone-900 ${
+          landscape ? 'aspect-video rounded-[var(--radius-lg,14px)]' : 'aspect-[2/3] rounded-[var(--radius-md)]'
+        } ${variant === 'book' ? 'rounded-l-[3px] shadow-[inset_6px_0_8px_-4px_rgba(0,0,0,0.6)]' : ''} ${
+          variant === 'ranked' ? 'ml-9 sm:ml-10' : ''
+        }`}
+      >
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
+        )}
+        {variant === 'book' && <span className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-r from-black/50 to-transparent" />}
+        {variant === 'wide' && (
+          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 pt-12">
+            <span className="block truncate text-[15px] font-semibold text-white">{work.title}</span>
+            {work.tags && work.tags.length > 0 && (
+              <span className="mt-1 flex flex-wrap gap-1">
+                {work.tags.map((t) => (
+                  <span key={t} className="rounded-full bg-white/10 px-1.5 py-px text-[10px] text-stone-200 ring-1 ring-white/10 backdrop-blur">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        )}
+        {work.badge && (
+          <span
+            title="Metacritic"
+            className={`absolute left-2 top-2 grid h-7 min-w-7 place-items-center rounded-[6px] px-1 text-xs font-bold text-black ${
+              Number(work.badge) >= 75 ? 'bg-emerald-400' : Number(work.badge) >= 50 ? 'bg-amber-300' : 'bg-red-400'
+            }`}
+          >
+            {work.badge}
+          </span>
+        )}
+        {work.provider && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={work.provider.logo} alt={work.provider.name} title={work.provider.name} className="absolute bottom-2 left-2 h-7 w-7 rounded-[7px] shadow-lg ring-1 ring-black/40" />
+        )}
+        {dated && work.when && (
+          <span className="absolute bottom-2 left-2 rounded-[7px] bg-stone-50 px-2 py-1 text-[11px] font-semibold leading-none text-stone-900 shadow-lg">
+            {shortDate(work.when)}
+          </span>
+        )}
+        {variant === 'feature' && (
+          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-4 pt-16">
+            <span className="mb-1.5 inline-block rounded-full bg-[#4fadff]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8ccaff] ring-1 ring-[#4fadff]/30">
+              In cinemas
+            </span>
+            <span className="block text-lg font-semibold leading-tight text-white">{work.title}</span>
+          </span>
+        )}
+      </span>
+      {variant === 'ranked' && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -left-1 bottom-6 text-[5.5rem] font-black leading-none text-transparent [-webkit-text-stroke:2px_rgba(245,245,245,0.55)] tabular-nums"
+        >
+          {rank}
+        </span>
+      )}
+      {variant !== 'feature' && variant !== 'wide' && (
+        <span className={`mt-2 block ${variant === 'ranked' ? 'pl-9 sm:pl-10' : ''}`}>
+          <span className="block truncate text-[13px] font-medium text-stone-100">{work.title}</span>
+          {dated && work.when ? (
+            <span className="block text-xs text-stone-500">{new Date(`${work.when}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}</span>
+          ) : (
+            work.year && <span className="block text-xs text-stone-500">{work.year}</span>
+          )}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A horizontal row of works. Tapping one opens its sheet; the round "+" adds it
+ * straight to a group. Adds go through the import runner, so the work is looked
+ * up and filled in like a manual add, and nothing is ever duplicated.
+ */
+export function Rail({
+  title,
+  subtitle,
+  works,
+  groups,
+  userId,
+  variant = 'poster',
+  inCinemas = false,
+  dated = false,
+}: {
+  title: string;
+  subtitle?: string;
+  works: RailWork[];
+  groups: RailGroup[];
+  userId: string;
+  variant?: RailVariant;
+  /** Films in this rail are in cinemas now: their sheet shows nearby showtimes. */
+  inCinemas?: boolean;
+  /** An agenda: cards show their release date. */
+  dated?: boolean;
+}) {
+  const archiveImport = useArchiveImport();
+  const { toast } = useToast();
+  const scroller = useRef<HTMLUListElement>(null);
+  const [open, setOpen] = useState<RailWork | null>(null);
+  const [service, setService] = useState<string | null>(null);
+  if (works.length === 0) return null;
+  const services = [...new Map(works.filter((w) => w.provider).map((w) => [w.provider!.name, w.provider!])).values()];
+
+  function add(work: RailWork, group: RailGroup) {
+    const started = archiveImport.start({
+      groupId: group.id,
+      groupName: group.name,
+      userId,
+      invalid: 0,
+      items: [{ title: work.title, type: work.type, status: 'plan_to_consume', genre: null, metadata: {}, external_id: work.external_id, external_url: null }],
+    });
+    if (!started) toast({ message: 'Another import is running. Try again in a moment.', tone: 'destructive' });
+  }
+
+  const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.85, behavior: 'smooth' });
+  const shown = service ? works.filter((w) => w.provider?.name === service) : works;
+  const items = variant === 'ranked' ? shown.slice(0, 10) : shown;
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-stone-50">{title}</h2>
+          {subtitle && <p className="text-[13px] text-stone-500">{subtitle}</p>}
+        </div>
+        <div className="hidden gap-1 sm:flex">
+          {([-1, 1] as const).map((dir) => (
+            <button
+              key={dir}
+              onClick={() => page(dir)}
+              aria-label={dir < 0 ? 'Scroll back' : 'Scroll forward'}
+              className="grid h-9 w-9 place-items-center rounded-full border border-stone-800 text-stone-400 transition-colors hover:border-stone-600 hover:text-stone-100"
+            >
+              {dir < 0 ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {services.length > 1 && (
+        <div className="-mx-6 flex gap-1.5 overflow-x-auto overflow-y-hidden px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {[null, ...services].map((p) => (
+            <button
+              key={p?.name ?? 'all'}
+              onClick={() => {
+                setService(p?.name ?? null);
+                scroller.current?.scrollTo({ left: 0 });
+              }}
+              aria-pressed={service === (p?.name ?? null)}
+              className="relative inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-stone-800 px-3 text-[13px] text-stone-300 transition-colors hover:border-stone-600 aria-pressed:border-transparent aria-pressed:text-stone-900"
+            >
+              {service === (p?.name ?? null) && <motion.span layoutId={`svc-${title}`} transition={{ duration: 0.3, ease: EASE }} className="absolute inset-0 rounded-full bg-stone-50" />}
+              {p && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.logo} alt="" className="relative h-5 w-5 rounded-[5px]" />
+              )}
+              <span className="relative">{p?.name ?? 'All'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <ul ref={scroller} className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {items.map((w, i) => (
+          <motion.li
+            key={w.external_id}
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '0px 0px -40px 0px' }}
+            transition={{ duration: 0.4, delay: Math.min(i, 6) * 0.045, ease: EASE }}
+            className={`relative shrink-0 snap-start ${CARD_W[variant]}`}
+          >
+            <button
+              onClick={() => setOpen(w)}
+              className="group relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-50/70 rounded-[var(--radius-md)]"
+              aria-label={`Open ${w.title}`}
+            >
+              <Card work={w} variant={variant} rank={i + 1} dated={dated} />
+            </button>
+            {/* Sized like the image so the "+" sits on its corner, whatever the variant. */}
+            <span className={`pointer-events-none absolute right-0 top-0 ${variant === 'feature' || variant === 'wide' ? 'aspect-video' : 'aspect-[2/3]'} ${variant === 'ranked' ? 'left-9 sm:left-10' : 'left-0'}`}>
+              <span className="pointer-events-auto">
+                <QuickAdd work={w} groups={groups} onAdd={(g) => add(w, g)} />
+              </span>
+            </span>
+          </motion.li>
+        ))}
+      </ul>
+
+      <TitleSheet work={open} onClose={() => setOpen(null)} groups={groups} userId={userId} inCinemas={inCinemas} />
+    </section>
+  );
+}

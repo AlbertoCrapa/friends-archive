@@ -131,7 +131,7 @@ export interface ExternalWork {
  * wrong. The number is part of every cache key, so old entries are ignored
  * rather than migrated.
  */
-export const ITEM_STORY_VERSION = 2;
+export const ITEM_STORY_VERSION = 3;
 
 /**
  * ONE PLACE you can actually get the thing, right now, in one country.
@@ -206,6 +206,8 @@ export interface ItemStory {
   };
   /** Billed cast / narrators / notable names, at most six. */
   people?: string[];
+  /** TMDB only: the billed cast with faces, linking to /people/[id]. */
+  cast?: Array<{ id: number; name: string; character?: string; photo?: string }>;
   /** Provider-specific facts, already formatted for display. */
   facts?: StoryFact[];
   /**
@@ -320,6 +322,30 @@ export interface AcceptedJoinRequest {
   group_name: string;
   approver_nickname: string;
   resolved_at: string;
+}
+
+/**
+ * A stored notification (public.notifications), for the bell. Written only by
+ * database triggers; `payload` carries what the row needs to be shown even
+ * after its source is gone — see docs/migrations/2026-12-10_activity_notifications.sql.
+ */
+export interface ActivityNotification {
+  id: string;
+  type: 'item_deleted' | 'item_added' | 'comment_added' | 'generic';
+  group_id: string | null;
+  actor_nickname: string | null;
+  payload: {
+    item_id?: string;
+    item_title?: string;
+    group_name?: string;
+    count?: number;
+    excerpt?: string;
+    title?: string;
+    body?: string;
+    href?: string;
+  };
+  read_at: string | null;
+  created_at: string;
 }
 
 // ── Media Items ──────────────────────────────────────────────────────────────

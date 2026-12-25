@@ -20,6 +20,10 @@ import { ConfirmDeleteItemsDialog } from './ConfirmDeleteItemsDialog';
 import { SelectionTray } from './SelectionTray';
 import { TransferItemsDialog } from './TransferItemsDialog';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogSheetBody, DialogSheetContent, DialogSheetHeader, DialogTitle } from '@/components/ui/dialog';
+import { TonightPicks } from '@/components/features/tonight/TonightPicks';
+import { fromArchive } from '@/lib/tonight';
+import { Moon } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { useItemsDelete } from '@/hooks/useItemDelete';
 import { useItemStatus } from '@/hooks/useItemStatus';
@@ -118,6 +122,9 @@ export function GroupMediaSection({
   const [sending, setSending] = useState<MediaItemWithDetails[] | null>(null);
   /** The bulk delete has been asked for, and is waiting to be confirmed. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const [tonight, setTonight] = useState(false);
+  const tonightItems = useMemo(() => fromArchive(items, notInterestedByItem, userId), [items, notInterestedByItem, userId]);
 
   const { toast } = useToast();
 
@@ -261,18 +268,24 @@ export function GroupMediaSection({
     const requested = new URLSearchParams(window.location.search).get('item');
     if (!requested) return;
     deepLinked.current = true;
+    showItem(requested);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function showItem(requested: string) {
     const index = items.findIndex((item) => item.id === requested);
     if (index === -1) {
       // The link points at something this archive no longer has (deleted, or
       // a different group) — drop the parameter rather than leaving a dead one.
-      syncUrl(activeType, initialPage, initialView, null);
+      syncUrl(activeType, page, view, null);
       return;
     }
     setActiveType('all');
     setActiveStatus('all');
     setActiveTags([]);
     setSearch('');
-    const nextView: ArchiveView = initialView === 'stats' ? 'list' : initialView;
+    setSort('recent');
+    const nextView: ArchiveView = view === 'stats' ? 'list' : view;
     setView(nextView);
     const nextPage = Math.floor(index / PAGE_SIZE) + 1;
     setPage(nextPage);
@@ -283,8 +296,7 @@ export function GroupMediaSection({
     syncUrl('all', nextPage, nextView, null);
     syncUrl('all', nextPage, nextView, requested, 'push');
     sheetEntry.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }
 
   /**
    * Offline, this page is the copy from the last online visit, which has never
@@ -545,6 +557,33 @@ export function GroupMediaSection({
           activeType={activeType as 'all' | MediaType}
           onAdded={handleAdded}
         />
+      ) : null}
+
+      {isMember && !selecting && tonightItems.length > 0 ? (
+        <>
+          <Button variant="secondary" className="mb-3 h-11 w-full gap-2 sm:h-9 sm:w-auto" onClick={() => setTonight(true)}>
+            <Moon className="h-4 w-4" aria-hidden /> What do we watch tonight?
+          </Button>
+          <Dialog open={tonight} onOpenChange={setTonight}>
+            <DialogSheetContent open={tonight} onDismiss={() => setTonight(false)} aria-describedby={undefined} className="md:w-[min(52rem,calc(100vw-4rem))]">
+              <DialogSheetHeader>
+                <DialogTitle>What to watch tonight</DialogTitle>
+                <p className="mt-1 text-[13px] text-stone-400">Suggestions from this list that none of you has seen yet</p>
+              </DialogSheetHeader>
+              <DialogSheetBody>
+                <TonightPicks
+                  groupId={groupId}
+                  items={tonightItems}
+                  members={members}
+                  onOpen={(id) => {
+                    setTonight(false);
+                    showItem(id);
+                  }}
+                />
+              </DialogSheetBody>
+            </DialogSheetContent>
+          </Dialog>
+        </>
       ) : null}
 
       <ArchiveControls

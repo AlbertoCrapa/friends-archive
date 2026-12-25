@@ -106,3 +106,60 @@ export async function recognizeWorks(
   }
   return works;
 }
+
+// ── "Import anything": one chunk of a user's file → rows ────────────────────
+
+const IMPORT_PROMPT = `You convert a chunk of a user's list (any format: CSV, TSV, JSON lines, an app export like Letterboxd/IMDb/Trakt/Goodreads/Steam, or free text) into works for a shared catalogue.
+One output row per work. Skip headers, totals and lines that are not works.
+type: movie | tv_series | book | video_game (guess from context; say so in warnings when guessed).
+title: the work's official title, typos fixed, no year or extra notes in it.
+year: release/publication year, 0 if unknown. creator: director / creator / author / developer, '' if unknown.
+status: plan_to_consume (default, watchlist/to-read), consuming (watching/reading/playing), completed (watched/read/played/rated/finished), not_interested (dropped/abandoned).
+genre: short comma-separated genres if present, else ''.
+link: a provider URL or id copied EXACTLY from the text (themoviedb, imdb, openlibrary, rawg), else ''.
+warnings: short English notes for the user about anything missing, guessed, fixed or suspicious in that row (e.g. "Type guessed", "Title typo fixed", "Year missing"). Empty if clean.`;
+
+/** Rows the model read from one chunk. Null when the call failed (so the UI can say so), [] when nothing was found. */
+export async function readImportChunk(text: string): Promise<unknown[] | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const res = await fetchJson<GeminiResponse>(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+    { 'x-goog-api-key': key },
+    // A chunk of 40 lines is a longer answer than a single post.
+    30_000,
+    0,
+    {
+      contents: [{ parts: [{ text: `${IMPORT_PROMPT}\n\n---\n${text}` }] }],
+      generationConfig: {
+        temperature: 0,
+        thinkingConfig: { thinkingLevel: 'minimal' },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              type: { type: 'STRING', enum: TYPES },
+              title: { type: 'STRING' },
+              year: { type: 'INTEGER' },
+              creator: { type: 'STRING' },
+              status: { type: 'STRING', enum: ['plan_to_consume', 'consuming', 'completed', 'not_interested'] },
+              genre: { type: 'STRING' },
+              link: { type: 'STRING' },
+              warnings: { type: 'ARRAY', items: { type: 'STRING' } },
+            },
+            required: ['type', 'title', 'year', 'creator', 'status', 'genre', 'link', 'warnings'],
+          },
+        },
+      },
+    }
+  );
+  if (!res) return null;
+  try {
+    const raw = JSON.parse(res.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return null;
+  }
+}

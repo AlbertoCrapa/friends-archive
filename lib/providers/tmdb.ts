@@ -138,7 +138,7 @@ interface TmdbTvDetails {
   networks?: Array<{ name?: string }>;
 }
 
-function buildTmdbUrl(path: string): { url: string; headers?: Record<string, string> } {
+export function buildTmdbUrl(path: string): { url: string; headers?: Record<string, string> } {
   const apiKey = process.env.TMDB_API_KEY!;
   const isV4Token = apiKey.includes('.');
   const base = `https://api.themoviedb.org/3/${path}`;
@@ -288,7 +288,21 @@ function watchProviders(
 // ── Story (the on-demand read behind the item sheet) ─────────────────────────
 
 interface TmdbCredits {
-  cast?: Array<{ name?: string; order?: number }>;
+  cast?: Array<{ id?: number; name?: string; order?: number; character?: string; profile_path?: string | null }>;
+}
+
+/** The billed cast with faces, for the item sheet's cast row. */
+function castOf(credits: TmdbCredits | undefined) {
+  return topBilled(credits, 12).flatMap((c) =>
+    c.id && c.name
+      ? [{
+          id: c.id,
+          name: c.name,
+          character: c.character?.trim() || undefined,
+          photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : undefined,
+        }]
+      : []
+  );
 }
 
 interface TmdbMovieStory {
@@ -366,10 +380,10 @@ function money(value: unknown): string | undefined {
 }
 
 /** TMDB bills its cast in `order`; take the top of that list, not the API's. */
-function topBilled(credits: TmdbCredits | undefined) {
+function topBilled(credits: TmdbCredits | undefined, limit = 6) {
   return [...(credits?.cast ?? [])]
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
-    .slice(0, 6);
+    .slice(0, limit);
 }
 
 /**
@@ -408,6 +422,7 @@ export async function getTmdbStory(
         ? { score: { value: d.vote_average, count: d.vote_count, label: 'TMDB members' } }
         : {}),
       people: billedNames(topBilled(d.credits)),
+      cast: castOf(d.credits),
       ...watchProviders(d['watch/providers'], AVAILABILITY_COUNTRY, d.title),
       facts: factList([
         { label: 'Released', value: longDate(d.release_date) },
@@ -441,6 +456,7 @@ export async function getTmdbStory(
       ? { score: { value: d.vote_average, count: d.vote_count, label: 'TMDB members' } }
       : {}),
     people: billedNames(topBilled(d.credits)),
+      cast: castOf(d.credits),
     ...watchProviders(d['watch/providers'], AVAILABILITY_COUNTRY, d.name),
     facts: factList([
       { label: 'Status', value: d.status },

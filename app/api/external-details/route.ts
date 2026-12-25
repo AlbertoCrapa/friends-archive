@@ -10,6 +10,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getExternalDetails } from '@/lib/providers';
+import { rateGuard } from '@/lib/rateGuard';
+
+const overBudget = rateGuard(120, 60_000);
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -22,8 +25,13 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id') ?? '';
-  if (!id) {
+  // Namespaced provider ids only: the id is interpolated into the provider's URL.
+  if (!/^[a-z]+:[a-z]+:[A-Za-z0-9_-]{1,64}$/.test(id)) {
     return NextResponse.json({ metadata: null }, { status: 400 });
+  }
+
+  if (overBudget(user.id)) {
+    return NextResponse.json({ metadata: null }, { status: 429 });
   }
 
   const details = await getExternalDetails(id);
