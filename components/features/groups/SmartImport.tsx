@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Spinner } from '@/components/ui/spinner';
 import { FormBanner } from '@/components/ui/form-banner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { isOffline } from '@/lib/offline';
 import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
 import { itemKey, MEDIA_TYPES } from '@/lib/groupArchive';
 import { chunkLines, prepareLines, reviewRows, type AiRow, type DraftRow } from '@/lib/smartImport';
@@ -65,6 +66,7 @@ export function SmartImport({ open, onOpenChange, group, userId }: Props) {
 
   async function read(text: string) {
     setError(null);
+    if (isOffline()) return setError('You are offline. The AI reader needs a connection.');
     const { header, lines } = prepareLines(text);
     if (lines.length === 0) return setError('There is nothing to read in this file.');
     const { chunks, used } = chunkLines(lines);

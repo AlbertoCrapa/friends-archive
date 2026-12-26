@@ -30,6 +30,8 @@ export function BottomNav({ nickname }: { nickname: string | null }) {
             <li key={href} className="flex-1">
               <Link
                 href={href}
+                // The whole page, ahead of the tap (default is only its spinner).
+                prefetch
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                   active ? 'text-stone-50' : 'text-stone-500'

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -10,28 +10,41 @@ import { Label } from '@/components/ui/label';
 import { FormBanner } from '@/components/ui/form-banner';
 
 /**
- * This page is the landing point after a user clicks the password-reset link
- * in their email. Supabase redirects here with a session established via the
- * URL fragment. We listen for the PASSWORD_RECOVERY event and then let the
- * user set a new password.
+ * Landing point for the password-reset email. Two link shapes are accepted:
+ * - `?token_hash=` (our email template, see docs/SUPABASE_SETUP.md): the
+ *   one-time token is spent only on submit, so a mail scanner opening the link
+ *   cannot burn it, and it works in any browser.
+ * - `?code=` (Supabase's default template): exchanged by the client on load.
+ * Anything else, including Supabase's `?error=` redirect, is a dead link.
  */
 export default function UpdatePasswordPage() {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState<'verifying' | 'ready' | 'invalid'>('verifying');
+  const tokenHash = useRef<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const supabase = createClient();
-    // Supabase fires PASSWORD_RECOVERY when the reset link is followed
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setReady(true);
-      }
-    });
-    return () => subscription.unsubscribe();
+    const params = new URLSearchParams(window.location.search);
+    tokenHash.current = params.get('token_hash');
+
+    if (tokenHash.current) {
+      setStatus('ready');
+    } else if (params.has('code')) {
+      // The client exchanges the code on init and strips it from the URL. If it
+      // is still there the exchange failed, or never ran because the link was
+      // opened in a different browser from the one that asked for it.
+      createClient()
+        .auth.initialize()
+        .then(({ error: linkError }) => {
+          const unspent = new URLSearchParams(window.location.search).has('code');
+          setStatus(linkError || unspent ? 'invalid' : 'ready');
+        });
+    } else {
+      setStatus('invalid');
+    }
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -49,6 +62,22 @@ export default function UpdatePasswordPage() {
 
     setLoading(true);
     const supabase = createClient();
+
+    if (tokenHash.current) {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        type: 'recovery',
+        token_hash: tokenHash.current,
+      });
+      if (verifyError) {
+        if (verifyError.code === 'otp_expired') setStatus('invalid');
+        else setError('We could not verify your reset link right now. Please try again.');
+        setLoading(false);
+        return;
+      }
+      // Spent: a retry after a failed update must not verify it again.
+      tokenHash.current = null;
+    }
+
     const { error: updateError } = await supabase.auth.updateUser({ password });
 
     if (updateError) {
@@ -60,20 +89,28 @@ export default function UpdatePasswordPage() {
     router.push('/dashboard');
   }
 
-  if (!ready) {
+  if (status === 'verifying') {
     return (
       <main className="min-h-screen flex items-center justify-center px-6">
-        <div className="text-center space-y-3">
-          <p className="font-mono text-stone-400 text-sm inline-flex items-center gap-2">
-            <Spinner />
-            Verifying reset link...
-          </p>
-          <p className="font-mono text-stone-700 text-xs">
-            If this takes more than a few seconds, your link may have expired.{' '}
-            <a href="/reset-password" className="text-amber-500 hover:text-amber-400">
-              Request a new one.
-            </a>
-          </p>
+        <p className="font-mono text-stone-400 text-sm inline-flex items-center gap-2">
+          <Spinner />
+          Verifying reset link...
+        </p>
+      </main>
+    );
+  }
+
+  if (status === 'invalid') {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-6">
+        <div className="w-full max-w-sm text-center space-y-4">
+          <FormBanner message="This reset link is invalid or has expired." />
+          <a
+            href="/reset-password"
+            className="inline-block font-mono text-sm text-amber-500 hover:text-amber-400 transition-colors"
+          >
+            Request a new one
+          </a>
         </div>
       </main>
     );

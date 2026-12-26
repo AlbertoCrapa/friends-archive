@@ -63,7 +63,7 @@ export function isPrivateAddress(address: string, family: number): boolean {
  * ponytail: the name is resolved again by fetch itself, so a DNS server that
  * changes its answer in between still passes; pin the address if that matters.
  */
-async function fetchPublic(raw: string, maxBytes: number, headers?: Record<string, string>): Promise<{ type: string; bytes: Buffer; whole: boolean } | null> {
+export async function fetchPublic(raw: string, maxBytes: number, headers?: Record<string, string>): Promise<{ url: string; type: string; bytes: Buffer; whole: boolean } | null> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   let next = raw;
   for (let hop = 0; hop < 5; hop++) {
@@ -92,7 +92,7 @@ async function fetchPublic(raw: string, maxBytes: number, headers?: Record<strin
         break;
       }
     }
-    return { type: res.headers.get('content-type')?.split(';')[0] ?? '', bytes: Buffer.concat(chunks), whole: size <= maxBytes };
+    return { url: url.toString(), type: res.headers.get('content-type')?.split(';')[0] ?? '', bytes: Buffer.concat(chunks), whole: size <= maxBytes };
   }
   return null;
 }
@@ -182,10 +182,11 @@ export async function fetchLinkPreview(raw: string): Promise<LinkPreview | null>
 
 /** The preview image as base64 for the model, or null (too big, not an image, blocked). */
 export async function fetchImageBase64(
-  raw: string
+  raw: string,
+  maxBytes = MAX_IMAGE_BYTES
 ): Promise<{ mimeType: string; data: string } | null> {
   try {
-    const image = await fetchPublic(raw, MAX_IMAGE_BYTES);
+    const image = await fetchPublic(raw, maxBytes);
     if (!image?.whole || !image.type.startsWith('image/')) return null;
     return { mimeType: image.type, data: image.bytes.toString('base64') };
   } catch {

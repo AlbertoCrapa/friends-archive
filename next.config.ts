@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   headers: async () => [{ source: '/:path*', headers: SECURITY_HEADERS }],
   outputFileTracingRoot: path.join(__dirname),
   experimental: {
+    // Seconds a page you have opened (dynamic) or a tab loaded ahead (static) is
+    // shown again without asking the server. Next keeps dynamic pages for 0 by
+    // default, so every tap waited. Your own changes: lib/freshness.ts.
+    staleTimes: { dynamic: 180, static: 300 },
     serverActions: {
       allowedOrigins: ['localhost:3000'],
     },

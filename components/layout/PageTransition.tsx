@@ -1,32 +1,21 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
 
-interface PageTransitionProps {
-  children: React.ReactNode;
-}
-
-// ease-out-quint — fast start, long gentle settle
-const EASE_OUT_QUINT = [0.22, 1, 0.36, 1] as const;
-
-export function PageTransition({ children }: PageTransitionProps) {
-  const pathname = usePathname();
-
+/**
+ * The new page fades in as soon as it is there. No exit animation: it would
+ * hold back a page the device already has.
+ */
+export function PageTransition({ children }: { children: React.ReactNode }) {
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={pathname}
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{
-          duration: 0.42,
-          ease: EASE_OUT_QUINT,
-        }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={usePathname()}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
   );
 }

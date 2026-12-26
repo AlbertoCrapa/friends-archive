@@ -18,6 +18,7 @@ import { Synopsis, WhereToGet } from '@/components/features/media/ItemSheet';
 import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
 import { useToast } from '@/components/ui/toast';
+import { enqueue, isOffline } from '@/lib/offline';
 import type { RailWork } from '@/lib/home';
 import type { Rating } from '@/lib/ratings';
 
@@ -62,6 +63,23 @@ export function useAddWork(userId: string) {
   const archiveImport = useArchiveImport();
   const { toast } = useToast();
   return (work: RailWork, group: SheetGroup, onDone?: (ok: boolean) => void): boolean => {
+    if (isOffline()) {
+      enqueue({
+        kind: 'add_item',
+        userId,
+        row: { id: crypto.randomUUID(), group_id: group.id, added_by: userId, title: work.title, type: work.type, genre: null, metadata: {} },
+        status: 'plan_to_consume',
+        at: new Date().toISOString(),
+        externalId: work.external_id,
+      }).then(
+        () => toast({ message: `${work.title} goes to ${group.name} when you are back online.` }),
+        () => {
+          toast({ message: 'Could not save this change on the device.', tone: 'destructive' });
+          onDone?.(false);
+        },
+      );
+      return true;
+    }
     const started = archiveImport.start({
       groupId: group.id,
       groupName: group.name,

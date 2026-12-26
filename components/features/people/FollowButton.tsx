@@ -1,26 +1,28 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { Heart } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { setFavouritePerson } from '@/app/actions/people';
 import { useToast } from '@/components/ui/toast';
+import { isOffline, saveChoice, waitingChoice } from '@/lib/offline';
 
 /** Follow a person: their new work shows up on Home. Optimistic. */
 export function FollowButton({ id, name, photo, initial }: { id: number; name: string; photo: string | null; initial: boolean }) {
   const [on, setOn] = useState(initial);
   const [pending, start] = useTransition();
   const { toast } = useToast();
+  // The saved page of an offline visit does not know what was tapped since.
+  useEffect(() => void waitingChoice('person', id).then((waiting) => waiting !== null && setOn(waiting)), [id]);
 
   function toggle() {
     const next = !on;
     setOn(next);
     start(async () => {
-      const { error } = await setFavouritePerson(id, next, name, photo);
+      const error = await saveChoice({ kind: 'person', id, on: next, name, photo });
       if (error) {
         setOn(!next);
         toast({ message: error, tone: 'destructive' });
-      } else if (next) toast({ message: `Following ${name}. Their new work appears on Home.` });
+      } else if (next) toast({ message: `Following ${name}. ${isOffline() ? 'It syncs when you are back online.' : 'Their new work appears on Home.'}` });
     });
   }
 

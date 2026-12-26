@@ -29,6 +29,8 @@ interface Props {
   visibleGroups: Group[];
   ownedCount: number;
   consumedCount: number;
+  /** The insights, between the header and the archives. */
+  children?: React.ReactNode;
 }
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -48,6 +50,7 @@ export function ProfileContent({
   visibleGroups,
   ownedCount,
   consumedCount,
+  children,
 }: Props) {
   return (
     <div className="max-w-2xl space-y-12">
@@ -113,6 +116,8 @@ export function ProfileContent({
           ))}
         </div>
       </motion.div>
+
+      {children}
 
       {/* Archives list */}
       <section className="space-y-5">

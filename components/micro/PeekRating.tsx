@@ -168,7 +168,8 @@ export function PeekRating({
           className="mi-rating-tip"
           aria-hidden="true"
           data-show={previewing}
-          style={{ transform: `translateX(calc(${slot * (tipIndex + 0.5)}px - 50%))` }}
+          // Over its star, but never past the row: a clipping parent would cut the word on the first or last one.
+          style={{ transform: `translateX(clamp(0px, ${slot * (tipIndex + 0.5)}px - 50%, ${slot * count}px - 100%))` }}
         >
           {labels[tipIndex] ?? String(tipIndex + 1)}
         </span>

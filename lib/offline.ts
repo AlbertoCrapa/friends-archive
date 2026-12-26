@@ -1,9 +1,12 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { setFavouriteCinema } from '@/app/actions/cinemas';
+import { setFavouritePerson } from '@/app/actions/people';
 import { createClient } from '@/lib/supabase/client';
 import { pickBestMatch } from '@/lib/groupArchive';
 import { likeLiteral, parseTags, safeImageUrl, serializeTags } from '@/lib/utils';
+import type { Cinema } from '@/lib/cinemas';
 import type { ExternalWork, ItemStatus, MediaItem, MediaMetadata, MediaType } from '@/types';
 
 // ============================================
@@ -12,7 +15,7 @@ import type { ExternalWork, ItemStatus, MediaItem, MediaMetadata, MediaType } fr
 // READS come from the service worker (public/sw.js), which keeps the last good
 // copy of every page, detail and poster the member opened while online.
 // WRITES that are the member's own — their status, their rating and note, a new
-// comment, a new bare title — go into an outbox in IndexedDB and are replayed,
+// comment, a new title, who they follow and their cinemas — go into an outbox in IndexedDB and are replayed,
 // in order, when the connection comes back. Anything that changes what OTHER
 // people have (deletes, edits to a shared item, transfers, admin actions) is
 // refused while offline: it cannot be undone once it lands on top of changes
@@ -34,11 +37,17 @@ export interface OfflineItemRow {
 }
 
 export type OfflineOp =
-  | { kind: 'add_item'; userId: string; row: OfflineItemRow; status: ItemStatus; at: string }
+  | { kind: 'add_item'; userId: string; row: OfflineItemRow; status: ItemStatus; at: string; /** Known already (picked from a rail): no search on sync. */ externalId?: string }
   | { kind: 'status'; userId: string; itemIds: string[]; status: ItemStatus }
   | { kind: 'verdict'; userId: string; itemId: string; patch: Record<string, unknown> }
   | { kind: 'rating'; userId: string; itemId: string; rating: number | null }
-  | { kind: 'comment'; userId: string; itemId: string; id: string; body: string; at: string };
+  | { kind: 'comment'; userId: string; itemId: string; id: string; body: string; at: string }
+  | ChoiceOp;
+
+/** A heart pressed or released: on a cinema, on a person. */
+export type ChoiceOp =
+  | { kind: 'cinema'; id: string; on: boolean; cinema: Pick<Cinema, 'id' | 'name' | 'address' | 'image' | 'webticId'> }
+  | { kind: 'person'; id: number; on: boolean; name: string; photo: string | null };
 
 type StoredOp = OfflineOp & { seq: number };
 type AddOp = Extract<OfflineOp, { kind: 'add_item' }>;
@@ -61,6 +70,9 @@ export function offlineItem(op: AddOp): MediaItem & { status: ItemStatus } {
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
+
+// Up here because the count below opens it while this module is still loading.
+const DB_NAME = 'friends-archive-offline';
 
 // --- Online state ---------------------------------------------------------
 
@@ -118,9 +130,11 @@ function markOffline() {
   emit();
 }
 
+const NETWORK = /fetch|network|load failed|offline/i;
+
 /** Supabase reports a dropped connection as an error with no code. */
 function isNetworkError(error: WriteError): boolean {
-  return !!error && !error.code && /fetch|network|load failed/i.test(error.message);
+  return !!error && !error.code && NETWORK.test(error.message);
 }
 
 /** Clears a forced offline once something actually gets through. */
@@ -150,8 +164,6 @@ export function blockedOffline(toast: (request: { message: string }) => unknown)
 }
 
 // --- Outbox ---------------------------------------------------------------
-
-const DB_NAME = 'friends-archive-offline';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -189,7 +201,7 @@ async function refreshPending() {
   emit();
 }
 
-async function enqueue(op: OfflineOp) {
+export async function enqueue(op: OfflineOp) {
   await outbox('readwrite', (store) => store.add(op));
   await refreshPending();
 }
@@ -259,6 +271,33 @@ export function writeRating(supabase: Client, userId: string, itemId: string, ra
     .upsert({ media_item_id: itemId, user_id: userId, rating }, { onConflict: 'media_item_id,user_id' });
 }
 
+const ACTION_FAILED = 'action_failed';
+
+/** Hearts go through server actions, which throw where Supabase returns an error. */
+async function writeChoice(op: ChoiceOp): Promise<{ error: WriteError }> {
+  try {
+    const { error } =
+      op.kind === 'cinema'
+        ? await setFavouriteCinema(op.cinema, op.on)
+        : await setFavouritePerson(op.id, op.on, op.name, op.photo);
+    return { error: error ? { message: error } : null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    return { error: NETWORK.test(message) ? { message } : { message: 'Could not save. Try again.', code: ACTION_FAILED } };
+  }
+}
+
+/** Saves a heart now or on the way back online. The error to show, or null. */
+export async function saveChoice(op: ChoiceOp): Promise<string | null> {
+  return (await writeOrQueue(op, () => writeChoice(op)))?.error?.message ?? null;
+}
+
+/** The last choice made here that has not synced: the saved page has never seen it. */
+export async function waitingChoice(kind: ChoiceOp['kind'], id: ChoiceOp['id']): Promise<boolean | null> {
+  const ops = (await pendingOps()).filter((op): op is StoredOp & ChoiceOp => op.kind === kind && op.id === id);
+  return ops.at(-1)?.on ?? null;
+}
+
 // --- Sync -----------------------------------------------------------------
 
 export interface SyncReport {
@@ -281,17 +320,25 @@ type Outcome = 'ok' | 'dropped' | 'stop';
  * A unique violation on a replayed insert means the first try DID land and
  * only its removal from the outbox was lost, so it counts as done.
  */
-function settle(error: WriteError, what: string, notify: (message: string) => void): Outcome {
+function settle(
+  error: WriteError,
+  what: string,
+  notify: (message: string) => void,
+  why = 'it may have been deleted or you may no longer be a member.',
+): Outcome {
   if (!error || error.code === '23505') return 'ok';
   if (isNetworkError(error)) {
     markOffline();
     return 'stop';
   }
-  if (error.code === 'PGRST301' || /jwt/i.test(error.message)) {
+  // The server could not run it at all, often because this copy of the app is
+  // older than the last deploy. A reload fixes that; dropping it would not.
+  if (error.code === ACTION_FAILED) return 'stop';
+  if (error.code === 'PGRST301' || /jwt|not signed in/i.test(error.message)) {
     notify('Sign in again to sync the changes you made offline.');
     return 'stop';
   }
-  notify(`${what} could not sync — it may have been deleted or you may no longer be a member.`);
+  notify(`${what} could not sync — ${why}`);
   return 'dropped';
 }
 
@@ -380,6 +427,11 @@ async function replay(
         'A comment',
         notify,
       );
+    case 'cinema':
+    case 'person': {
+      const { error } = await writeChoice(op);
+      return settle(error, `Your change to ${op.kind === 'cinema' ? op.cinema.name : op.name}`, notify, error?.message);
+    }
     case 'add_item':
       return replayAdd(supabase, op, notify, report);
   }
@@ -399,6 +451,22 @@ async function replayAdd(
   const { row } = op;
   const label = `"${row.title}"`;
 
+  // Somebody added the same work meanwhile: the member has what they wanted.
+  if (op.externalId) {
+    const { data: have } = await supabase
+      .from('media_items')
+      .select('id')
+      .eq('group_id', row.group_id)
+      .eq('external_id', op.externalId)
+      .neq('id', row.id)
+      .limit(1)
+      .maybeSingle();
+    if (have) {
+      notify(`${label} was already in this archive.`);
+      return 'ok';
+    }
+  }
+
   const inserted = settle((await supabase.from('media_items').insert(row)).error, label, notify);
   if (inserted !== 'ok') return inserted;
 
@@ -416,8 +484,8 @@ async function replayAdd(
   // would leave it bare for good. Keep the op: the retry's insert is a unique
   // violation (already done), its status write is an upsert, and the search
   // runs again. A 400 is the one answer that will never change.
-  let results: ExternalWork[];
-  try {
+  let results: ExternalWork[] = [];
+  if (!op.externalId) try {
     const res = await fetch(
       `/api/external-search?type=${row.type}&q=${encodeURIComponent(row.title)}`,
     );
@@ -441,10 +509,10 @@ async function replayAdd(
 
   // The same scoring the archive import links with: the exact title is enough,
   // a looser one needs the year or a credited name typed offline to back it.
-  const work = pickBestMatch(
-    { ...row, status: op.status, external_id: null, external_url: null },
-    results,
-  );
+  const work: Pick<ExternalWork, 'external_id' | 'external_source' | 'title' | 'genre' | 'image_url'> & { external_url?: string; metadata?: unknown } | null =
+    op.externalId
+      ? { external_id: op.externalId, external_source: op.externalId.split(':')[0] as ExternalWork['external_source'], title: row.title }
+      : pickBestMatch({ ...row, status: op.status, external_id: null, external_url: null }, results);
 
   if (!work) {
     // Edit rebuilds metadata from its form, so linking it there clears the flag.
@@ -456,6 +524,8 @@ async function replayAdd(
   }
 
   let details: {
+    external_id?: string | null;
+    external_url?: string | null;
     metadata?: Record<string, unknown> | null;
     genre?: string | null;
     image_url?: string | null;
@@ -464,7 +534,9 @@ async function replayAdd(
     const res = await fetch(`/api/external-details?id=${encodeURIComponent(work.external_id)}`);
     if (res.ok) details = await res.json();
   } catch {
-    // the search result alone is still a link
+    // The search result alone is still a link. Without one, details are all
+    // there is to show: try again when the connection holds.
+    if (op.externalId) return 'stop';
   }
 
   // Merged the way the archive import does it: provider data wins, what was
@@ -477,9 +549,9 @@ async function replayAdd(
       ...((work.metadata as Record<string, unknown>) ?? {}),
       ...(details.metadata ?? {}),
     },
-    external_id: work.external_id,
+    external_id: details.external_id ?? work.external_id,
     external_source: work.external_source,
-    external_url: work.external_url,
+    external_url: work.external_url ?? details.external_url ?? null,
     image_url: safeImageUrl(details.image_url) ?? safeImageUrl(work.image_url),
   };
   const { error } = await supabase.from('media_items').update(patch).eq('id', row.id);
@@ -529,8 +601,19 @@ export function markSeenOnline(groupId: string) {
 
 export async function registerWorker() {
   if (!('serviceWorker' in navigator)) return false;
-  await navigator.serviceWorker.register('/sw.js');
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  // Left alone, the browser looks for a new worker only once the old one has
+  // gone to sleep: a phone could run last month's for days.
+  await registration.update().catch(() => null);
   return true;
+}
+
+/** Asks the worker, where there is one, to keep these pages ready to open offline. */
+export async function keepPages(paths: string[]) {
+  if (!('serviceWorker' in navigator) || !(await navigator.serviceWorker.getRegistration())) return;
+  // The newest one: right after a deploy the active worker is the one on its way out.
+  const { installing, waiting, active } = await navigator.serviceWorker.ready;
+  (installing ?? waiting ?? active)?.postMessage({ keep: paths });
 }
 
 /**
@@ -554,8 +637,9 @@ export async function setOfflineGroup(groupId: string, on: boolean) {
       .filter((url) => url.includes('/_next/static/'));
     const cache = await caches.open(`${CACHE_PREFIX}static`);
     await Promise.allSettled(scripts.map((url) => cache.add(url)));
-    // Through the worker, which keeps the answer.
-    await fetch(`/groups/${groupId}`).catch(() => null);
+    // Through the worker, which keeps the answer. Read to the end: an answer
+    // nobody reads holds its connection open, and there are only six.
+    await fetch(`/groups/${groupId}`).then((res) => res.text()).catch(() => null);
     markSeenOnline(groupId);
     return;
   }

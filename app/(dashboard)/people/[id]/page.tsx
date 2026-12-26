@@ -77,10 +77,10 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <p className="text-sm text-stone-300">
               {[
                 person.born &&
-                  `Born ${new Date(person.born).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` +
+                  `Born ${new Date(person.born).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' })}` +
                     (person.died ? '' : ` (${age(person.born, null)})`),
                 person.died &&
-                  `Died ${new Date(person.died).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` +
+                  `Died ${new Date(person.died).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' })}` +
                     (person.born ? ` (${age(person.born, person.died)})` : ''),
                 person.birthplace,
               ]

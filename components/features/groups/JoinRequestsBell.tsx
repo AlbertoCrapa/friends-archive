@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { approveJoinRequest, declineJoinRequest } from '@/app/actions/join-requests';
 import { markNotificationsRead } from '@/app/actions/notifications';
+import { blockedOffline } from '@/lib/offline';
 import { formatRelativeDate } from '@/lib/utils';
 import { Bell, Check, X, PartyPopper, Plus, MessageCircle, Trash2, Megaphone } from 'lucide-react';
 import type { PendingJoinRequest, AcceptedJoinRequest, ActivityNotification } from '@/types';
@@ -131,12 +132,13 @@ export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Pro
   function onOpenChange(open: boolean) {
     if (!open || unread === 0) return;
     setSeen(true);
-    void markNotificationsRead();
+    void markNotificationsRead().catch(() => null);
   }
 
   const totalCount = requests.length + visibleAccepted.length + unread;
 
   function resolve(action: 'approve' | 'decline', request: PendingJoinRequest) {
+    if (blockedOffline(toast)) return;
     setBusyId(request.id);
     setError(null);
     startTransition(async () => {
@@ -193,7 +195,7 @@ export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Pro
             </p>
           </>
         ) : (
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-96 overflow-x-hidden overflow-y-auto wrap-anywhere">
             {activity.length > 0 && (
               <>
                 <DropdownMenuLabel>

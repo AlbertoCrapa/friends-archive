@@ -3,14 +3,15 @@ import { cookies } from 'next/headers';
 import { cache } from 'react';
 
 /**
- * The signed-in user, asked of Supabase Auth ONCE per request. getUser() is a
- * network round trip, and the layout, the header, the admin check and the page
- * all need it — uncached that was four trips in a row before anything drew.
+ * The signed-in user, once per request. The token's signature is checked here
+ * with Supabase's public key, so it costs no trip to the Auth server. A session
+ * revoked elsewhere stays good until its token expires (an hour at most), the
+ * same as for the database itself; the admin check asks Auth for real.
  */
-export const getUser = cache(async () => {
+export const getUser = cache(async (): Promise<{ id: string; email?: string } | null> => {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user;
+  const claims = (await supabase.auth.getClaims()).data?.claims;
+  return claims ? { id: claims.sub, email: claims.email } : null;
 });
 
 /**

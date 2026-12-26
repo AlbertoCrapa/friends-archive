@@ -70,6 +70,13 @@ function finishedCount(item: MediaItemWithDetails): number {
   return item.consumption_records?.length ?? 0;
 }
 
+/**
+ * Leaving and coming back within a few minutes gives the very same props again
+ * (staleTimes in next.config.ts), from before anything you changed here. This
+ * keeps the archive as you left it, for exactly those props: a new answer from
+ * the server is a new array, and starts clean.
+ */
+const leftAs = new WeakMap<MediaItemWithDetails[], { items: MediaItemWithDetails[]; consumed: Set<string> }>();
 
 export function GroupMediaSection({
   groupId,
@@ -94,7 +101,7 @@ export function GroupMediaSection({
   const [sort, setSort] = useState<SortKey>('recent');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(Math.max(1, initialPage));
-  const [items, setItems] = useState<MediaItemWithDetails[]>(initialItems);
+  const [items, setItems] = useState<MediaItemWithDetails[]>(() => leftAs.get(initialItems)?.items ?? initialItems);
   /**
    * The item whose sheet is open, kept HERE rather than in the list, because
    * it belongs in the URL: `?item=<id>` is a link to one title inside a shared
@@ -145,10 +152,12 @@ export function GroupMediaSection({
    */
   const statusController = useItemStatus({
     userId,
-    consumedSet: initialConsumedSet,
+    consumedSet: leftAs.get(initialItems)?.consumed ?? initialConsumedSet,
     onUpdated: handleUpdatedItem,
     onUpdatedMany: handleUpdatedItems,
   });
+  const { consumed } = statusController;
+  useEffect(() => void leftAs.set(initialItems, { items, consumed }), [initialItems, items, consumed]);
 
   const deleteItems = useItemsDelete({
     onDeleted: handleDeletedItem,
@@ -344,7 +353,11 @@ export function GroupMediaSection({
    * yet; ours stay as they are, and a row removed here is not brought back
    * while its delete is still waiting behind the undo toast.
    */
+  const taken = useRef(initialItems);
   useEffect(() => {
+    // The list we started from: a row missing from ours was deleted here.
+    if (taken.current === initialItems) return;
+    taken.current = initialItems;
     const known = new Set(items.map((item) => item.id));
     const fresh = initialItems.filter((item) => !known.has(item.id) && !lastIndexOf.current.has(item.id));
     if (fresh.length === 0) return;
@@ -460,6 +473,8 @@ export function GroupMediaSection({
   }
 
   function handleRestoredItem(item: MediaItemWithDetails) {
+    // Undone from another page, nothing here is listening: forget the version without it.
+    leftAs.delete(initialItems);
     setItems((prev) => {
       if (prev.some((current) => current.id === item.id)) return prev;
       const index = Math.min(lastIndexOf.current.get(item.id) ?? 0, prev.length);

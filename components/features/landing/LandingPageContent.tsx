@@ -13,13 +13,15 @@ import {
   type MotionValue,
 } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, ArrowUpRight, Check, CloudOff, Link2, Lock, MessageSquare, MoreHorizontal, Plus, RefreshCw, Wifi } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, CloudOff, Link2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Wifi } from 'lucide-react';
 import { HideOnScrollHeader } from '@/components/layout/HideOnScrollHeader';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/layout/Wordmark';
 import { GlideSelect } from '@/components/micro/GlideSelect';
 import { RubberSegment } from '@/components/micro/RubberSegment';
+import { PeekRating } from '@/components/micro/PeekRating';
 import { StatusMark } from '@/components/micro/StatusMark';
+import { CinemaPhoto } from '@/components/features/cinemas/CinemaPhoto';
 import { MediaPoster, TYPE_ICONS } from '@/components/features/media/MediaPoster';
 import { StatusDot, statusOptions } from '@/components/features/media/StatusDot';
 import { BENEFITS, InstallButton, InstallSteps, PLATFORM_LABEL, useInstall, type Platform } from '@/components/features/install/InstallApp';
@@ -95,6 +97,7 @@ export function LandingPageContent({ isSignedIn, nickname }: Props) {
       <Hero isSignedIn={isSignedIn} />
       <ChatToCatalogue />
       <FeatureBento />
+      <EveningBento />
       <MediaTypes />
       <InstallSection />
       <Facts />
@@ -328,7 +331,7 @@ function Hero({ isSignedIn }: { isSignedIn: boolean }) {
           initial={reduce ? false : 'hidden'}
           animate="visible"
           variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.08 } } }}
-          className="mx-auto flex max-w-3xl flex-col items-center text-center"
+          className="mx-auto flex max-w-5xl flex-col items-center text-center"
         >
           <motion.a
             variants={fadeUp}
@@ -345,9 +348,9 @@ function Hero({ isSignedIn }: { isSignedIn: boolean }) {
           <motion.h1
             variants={fadeUp}
             className="type-display text-stone-50"
-            style={{ marginTop: 'clamp(1.25rem, 3.5vh, 1.75rem)', fontSize: 'clamp(2.75rem, min(7vw + 0.5rem, 9.5vh), 6rem)' }}
+            style={{ marginTop: 'clamp(1.25rem, 3.5vh, 1.75rem)', fontSize: 'clamp(2.75rem, min(6vw + 0.5rem, 9.5vh), 5.25rem)' }}
           >
-            <span className="block">Your group chat</span>
+            <span className="block text-balance">Your friends&rsquo; group chat</span>
             <span className="type-display-open block" style={{ color: 'var(--color-accent)' }}>
               forgets everything.
             </span>
@@ -359,7 +362,7 @@ function Hero({ isSignedIn }: { isSignedIn: boolean }) {
             style={{ marginTop: 'clamp(1.25rem, 3.5vh, 1.75rem)', fontSize: 'clamp(1rem, 0.4vw + 0.92rem, 1.1875rem)' }}
           >
             The Friend Archive keeps one shared catalogue per group: movies, TV series,
-            books and games, with each member&rsquo;s own status and private notes on top.
+            books and games, with each member&rsquo;s own status, rating and notes on top.
           </motion.p>
 
           <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-3" style={{ marginTop: 'clamp(1.5rem, 4vh, 2.25rem)' }}>
@@ -709,8 +712,8 @@ function FeatureBento() {
         <SectionHead
           n="02"
           strong="One shared list."
-          open="A private layer on top."
-          lead="The catalogue belongs to the group. Your status and your notes belong to you."
+          open="Your own layer on top."
+          lead="The catalogue belongs to the group. Your status, your stars and your note are yours alone to change."
         />
         <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-6">
           <Spotlight className="md:col-span-4" delay={0}>
@@ -718,7 +721,7 @@ function FeatureBento() {
             <StatusDemo />
           </Spotlight>
           <Spotlight className="md:col-span-2" delay={0.06}>
-            <CardText title="Notes only you can read" body="Write what you thought. Nobody else in the group sees it." />
+            <CardText title="Say what you thought" body="Leave a note when you finish. The group finds it on the title." />
             <NoteDemo />
           </Spotlight>
           <Spotlight className="md:col-span-3" delay={0.12}>
@@ -848,7 +851,7 @@ function NoteDemo() {
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12.5px] font-medium text-stone-300">Your note</span>
         <span className="flex items-center gap-1.5 text-[11.5px] text-stone-400">
-          <Lock className="h-3 w-3" /> Only you
+          <MessageSquare className="h-3 w-3" /> With the group
         </span>
       </div>
       <p className="mt-2.5 min-h-[4.5em] rounded-[var(--radius-md)] border border-stone-700 bg-stone-950/60 px-3 py-2 text-[13.5px] leading-[1.5] text-stone-200">
@@ -953,7 +956,212 @@ function OfflineDemo() {
   );
 }
 
-// ─── 03 · Four kinds of thing (photo columns) ────────────────────────────────
+// ─── 03 · From the list to the evening ────────────────────────────────────────
+
+function EveningBento() {
+  return (
+    <section id="evening" className="scroll-mt-20 pb-24 sm:pb-36">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <SectionHead
+          n="03"
+          strong="From the list"
+          open="to the evening."
+          lead="A list is only useful if something on it gets watched. The archive helps with the next step."
+        />
+        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-6">
+          <Spotlight className="md:col-span-3" delay={0}>
+            <CardText title="What do we watch tonight?" body="Say who is there. It picks from your own list, minus what anyone has already seen." />
+            <TonightDemo />
+          </Spotlight>
+          <Spotlight className="md:col-span-3" delay={0.06}>
+            <CardText title="Cinemas near you" body="The closest ones on a map. Many in Italy also show their times, with a link to the tickets." />
+            <CinemaDemo />
+          </Spotlight>
+          <Spotlight className="md:col-span-2" delay={0.12}>
+            <CardText title="Ratings that lead somewhere" body="Rate what you finish. The group’s suggestions follow, and say why." />
+            <RatingDemo />
+          </Spotlight>
+          <Spotlight className="md:col-span-4" delay={0.18}>
+            <CardText title="Bring the list you already have" body="Paste a note, a chat or a CSV. AI turns it into entries, and you check them before anything is saved." />
+            <ImportDemo />
+          </Spotlight>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** `out`: who has finished it or passed on it, the rule the app itself uses. */
+const TONIGHT: { title: string; facts: string; out: string[] }[] = [
+  { title: 'Dune: Part Two', facts: '2h 46m', out: ['marco', 'sara', 'giulia'] },
+  { title: 'Perfect Days', facts: '2h 4m', out: ['luca'] },
+  { title: 'Anora', facts: '2h 19m', out: ['giulia'] },
+  { title: 'The Bear', facts: 'Series', out: ['marco'] },
+  { title: 'Shōgun', facts: 'Series', out: ['sara'] },
+];
+
+function TonightDemo() {
+  const [here, setHere] = useState(['you', 'luca']);
+  const picks = here.length ? TONIGHT.filter((t) => !t.out.some((m) => here.includes(m))).slice(0, 3) : [];
+
+  return (
+    <div className="mt-auto flex flex-col gap-4 rounded-[12px] border border-white/[0.07] bg-black/20 p-3 sm:p-4">
+      <div role="group" aria-label="Who's watching?" className="flex flex-wrap gap-2">
+        {ROSTER.map((m) => {
+          const on = here.includes(m);
+          return (
+            <Button
+              key={m}
+              size="sm"
+              variant={on ? 'secondary' : 'outline'}
+              aria-pressed={on}
+              onClick={() => setHere(on ? here.filter((x) => x !== m) : [...here, m])}
+              className={cn('gap-1.5 border', on ? 'border-white/15' : 'text-stone-400')}
+            >
+              {on && <Check className="h-3.5 w-3.5" aria-hidden />}
+              {m}
+            </Button>
+          );
+        })}
+      </div>
+      {/* The posters stay in the grid when nothing is left, so the card keeps its height. */}
+      <div aria-live="polite" className="relative">
+        <ul className="grid grid-cols-3 gap-3">
+          {[0, 1, 2].map((i) => {
+            const t = picks[i];
+            return (
+              <li key={t?.title ?? i} className={cn('min-w-0', !t && 'invisible')}>
+                <span className="relative block aspect-[2/3] overflow-hidden rounded-[var(--radius-md)] border border-white/[0.07] bg-stone-900">
+                  {t && <Image src={posterOf(t.title)!} alt="" fill sizes="(min-width: 768px) 170px, 30vw" className="object-cover" />}
+                </span>
+                <span className="mt-2 block truncate text-[13px] font-medium text-stone-100">{t?.title ?? '-'}</span>
+                <span className="block text-[12px] text-stone-400">{t?.facts ?? '-'}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {picks.length === 0 && (
+          <p className="absolute inset-0 grid place-items-center px-4 text-center text-[13.5px] text-stone-300">
+            {here.length ? 'Someone here has seen, or passed on, everything. Tap a name to leave them out.' : 'Nobody is here. Tap a name to bring them back.'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Made-up cinemas: a real one here would be advertising times it does not have. */
+const DEMO_CINEMAS = [
+  { name: 'Cinema Aurora', far: '650 m', times: { today: ['18:30', '21:15'], tomorrow: ['17:00', '19:40', '22:10'] } },
+  { name: 'Sala Lanterna', far: '1.2 km', times: { today: ['19:00', '21:45'], tomorrow: ['18:20', '21:00'] } },
+  { name: 'Multisala Ponte', far: '3.4 km', times: { today: ['17:10', '20:00', '22:40'], tomorrow: ['20:30'] } },
+];
+
+function CinemaDemo() {
+  const [day, setDay] = useState<'today' | 'tomorrow'>('today');
+
+  return (
+    <div className="mt-auto flex flex-col gap-4 rounded-[12px] border border-white/[0.07] bg-black/20 p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Poster title="Dune: Part Two" type="movie" size="sm" />
+          <span className="truncate text-[14.5px] font-semibold tracking-[-0.015em] text-stone-50">Dune: Part Two</span>
+        </span>
+        <RubberSegment
+          ariaLabel="Day"
+          value={day}
+          onChange={(v) => setDay(v as typeof day)}
+          options={[{ value: 'today', label: 'Today' }, { value: 'tomorrow', label: 'Tomorrow' }]}
+        />
+      </div>
+      <ul className="space-y-3">
+        {DEMO_CINEMAS.map((c) => (
+          <li key={c.name} className="flex items-center gap-3">
+            <CinemaPhoto cinema={{ name: c.name, image: null, website: null }} />
+            <span className="min-w-0 flex-1 space-y-1.5">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-[13.5px] font-medium text-stone-100">{c.name}</span>
+                <span className="shrink-0 text-[12px] tabular-nums text-stone-400">{c.far}</span>
+              </span>
+              <span className="flex gap-1.5">
+                {c.times[day].map((t) => (
+                  <span key={t} className="rounded-[var(--radius-sm)] border border-stone-700 px-2 py-0.5 text-[12.5px] font-semibold tabular-nums text-stone-50">{t}</span>
+                ))}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RatingDemo() {
+  const [stars, setStars] = useState(0);
+  // The group already gave Shōgun four: only a higher score of yours takes the lead.
+  const next = stars > 4 ? { title: 'Anora', type: 'movie' as const, because: 'Perfect Days' } : { title: 'The Bear', type: 'tv_series' as const, because: 'Shōgun' };
+
+  return (
+    <div className="mt-auto flex flex-col gap-4 rounded-[12px] border border-white/[0.07] bg-black/20 p-4">
+      <div>
+        <p className="text-[12.5px] text-stone-400">You finished <span className="font-medium text-stone-200">Perfect Days</span></p>
+        <div className="mt-3">
+          <PeekRating value={stars} onChange={setStars} size={26} ariaLabel="Your rating for Perfect Days" />
+        </div>
+      </div>
+      <div className="border-t border-white/[0.07] pt-4" aria-live="polite">
+        <p className="text-[12.5px] text-stone-400">Suggested next</p>
+        <motion.div
+          key={next.title}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          className="mt-2.5 flex items-center gap-3"
+        >
+          <Poster title={next.title} type={next.type} size="md" />
+          <span className="min-w-0">
+            <span className="block truncate text-[14.5px] font-semibold tracking-[-0.015em] text-stone-50">{next.title}</span>
+            <span className="block text-[12px] text-stone-400">Because of {next.because}</span>
+          </span>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+const PASTED = ['dune 2 !!! imax if possible', 'the bear (sara says s2 is the best)', 'piranesi - susanna clarke'];
+const READ: RowData[] = [
+  { title: 'Dune: Part Two', type: 'movie', meta: '2024', others: [], mine: 'plan_to_consume' },
+  { title: 'The Bear', type: 'tv_series', meta: '2022', others: [], mine: 'plan_to_consume' },
+  { title: 'Piranesi', type: 'book', meta: '2020', others: [], mine: 'plan_to_consume' },
+];
+
+function ImportDemo() {
+  const reduce = useReducedMotion();
+  return (
+    <div className="mt-auto grid items-center gap-4 rounded-[12px] border border-white/[0.07] bg-black/20 p-3 sm:grid-cols-[minmax(0,0.85fr)_auto_minmax(0,1fr)] sm:p-4">
+      <ul className="space-y-2 rounded-[var(--radius-md)] border border-stone-700 bg-stone-950/60 px-3 py-3 font-mono text-[12.5px] leading-[1.5] text-stone-300">
+        {PASTED.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      <ArrowRight aria-hidden className="mx-auto h-4 w-4 rotate-90 text-stone-400 sm:rotate-0" />
+      <ul className="min-w-0 space-y-2">
+        {READ.map((row, i) => (
+          <motion.li
+            key={row.title}
+            initial={reduce ? false : { opacity: 0, x: -10 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, margin: '-60px' }}
+            transition={{ duration: 0.45, ease: EASE, delay: 0.4 + i * 0.35 }}
+          >
+            <ArchiveRow dense row={row} />
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ─── 04 · Four kinds of thing (photo columns) ────────────────────────────────
 
 const FIELD_LABEL: Record<string, string> = {
   director: 'Director', release_year: 'Year', duration_minutes: 'Runtime', creator: 'Creator', seasons: 'Seasons',
@@ -982,7 +1190,7 @@ function MediaTypes() {
     <section id="types" className="scroll-mt-20 pb-24 sm:pb-36">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHead
-          n="03"
+          n="04"
           strong="Four kinds of thing."
           open="Each with its own details."
           lead="Every type keeps the fields that matter for it, and the colour it carries across the whole app."
@@ -1058,7 +1266,7 @@ function MediaTypes() {
   );
 }
 
-// ─── 04 · Install ─────────────────────────────────────────────────────────────
+// ─── 05 · Install ─────────────────────────────────────────────────────────────
 
 function InstallSection() {
   const { platform: detected } = useInstall();
@@ -1071,7 +1279,7 @@ function InstallSection() {
       <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-14 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
         <div>
           <SectionHead
-            n="04"
+            n="05"
             strong="Install it like an app."
             open="No store, nothing to download."
             lead="The archive is a web app. Add it to your dock or home screen and it opens in its own window, instantly, even offline."

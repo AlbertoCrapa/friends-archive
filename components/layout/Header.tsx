@@ -128,13 +128,13 @@ export async function Header() {
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2">
-          <Link href="/dashboard" className="hidden sm:inline-flex">
+          <Link href="/dashboard" prefetch className="hidden sm:inline-flex">
             <Button variant="ghost" size="sm">Home</Button>
           </Link>
-          <Link href="/news" className="hidden sm:inline-flex">
+          <Link href="/news" prefetch className="hidden sm:inline-flex">
             <Button variant="ghost" size="sm">News</Button>
           </Link>
-          <Link href="/cinemas" className="hidden sm:inline-flex">
+          <Link href="/cinemas" prefetch className="hidden sm:inline-flex">
             <Button variant="ghost" size="sm">Cinemas</Button>
           </Link>
 

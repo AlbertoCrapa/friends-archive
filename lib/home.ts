@@ -13,6 +13,7 @@
 // in English (TMDB default), as decided for the whole app.
 // ============================================================================
 
+import { nameKey, type Film } from '@/lib/cinemas';
 import { fetchJson } from '@/lib/providers/http';
 import { buildTmdbUrl } from '@/lib/providers/tmdb';
 import type { MediaType } from '@/types';
@@ -41,24 +42,54 @@ export interface RailWork {
 }
 
 interface TmdbList {
-  results?: Array<{ id: number; title?: string; name?: string; poster_path?: string | null; backdrop_path?: string | null; release_date?: string; first_air_date?: string }>;
+  results?: Array<{ id: number; title?: string; original_title?: string; name?: string; poster_path?: string | null; backdrop_path?: string | null; release_date?: string; first_air_date?: string }>;
 }
 
-async function tmdb(path: string, type: 'movie' | 'tv_series'): Promise<RailWork[]> {
+async function tmdbResults(path: string) {
   if (!process.env.TMDB_API_KEY) return [];
   const { url, headers } = buildTmdbUrl(path);
   const res = await fetchJson<TmdbList>(url, headers, 4000, SIX_HOURS);
-  return (res?.results ?? [])
-    .filter((r) => r.poster_path)
-    .slice(0, RAIL)
-    .map((r) => ({
-      external_id: `tmdb:${type === 'movie' ? 'movie' : 'tv'}:${r.id}`,
-      type,
-      title: (r.title ?? r.name ?? '').trim(),
-      year: Number((r.release_date ?? r.first_air_date ?? '').slice(0, 4)) || null,
-      image: `https://image.tmdb.org/t/p/w342${r.poster_path}`,
-      backdrop: r.backdrop_path ? `https://image.tmdb.org/t/p/w780${r.backdrop_path}` : null,
-    }));
+  return (res?.results ?? []).filter((r) => r.poster_path);
+}
+
+const toWork = (r: NonNullable<TmdbList['results']>[number], type: 'movie' | 'tv_series'): RailWork => ({
+  external_id: `tmdb:${type === 'movie' ? 'movie' : 'tv'}:${r.id}`,
+  type,
+  title: (r.title ?? r.name ?? '').trim(),
+  year: Number((r.release_date ?? r.first_air_date ?? '').slice(0, 4)) || null,
+  image: `https://image.tmdb.org/t/p/w342${r.poster_path}`,
+  backdrop: r.backdrop_path ? `https://image.tmdb.org/t/p/w780${r.backdrop_path}` : null,
+});
+
+async function tmdb(path: string, type: 'movie' | 'tv_series'): Promise<RailWork[]> {
+  return (await tmdbResults(path)).slice(0, RAIL).map((r) => toWork(r, type));
+}
+
+/**
+ * A cinema's own programme as works that open a sheet, most shown first. Only
+ * sure matches: same title (Italian or original), same year give or take one.
+ */
+export async function onScreen(films: Film[]): Promise<RailWork[]> {
+  const key = (s: string | null | undefined) => nameKey(s ?? '').join(' ');
+  // "(O.V.) Dune" and "Dune - Atmos" are one film with one original title.
+  const byTitle = new Map<string, Film & { count: number }>();
+  for (const f of films) {
+    const k = key(f.originalTitle ?? f.title);
+    if (k) byTitle.set(k, { ...f, count: (byTitle.get(k)?.count ?? 0) + f.shows.length });
+  }
+  const top = [...byTitle.values()].sort((a, b) => b.count - a.count).slice(0, RAIL);
+  const works = await Promise.all(
+    top.map(async (f) => {
+      const wanted = [key(f.originalTitle), key(f.title)].filter(Boolean);
+      const results = await tmdbResults(`search/movie?include_adult=false&query=${encodeURIComponent(f.originalTitle ?? f.title)}`);
+      const hit = results.find((r) => {
+        const year = Number(r.release_date?.slice(0, 4));
+        return [r.title, r.original_title].some((t) => wanted.includes(key(t))) && (!f.year || !year || Math.abs(year - Number(f.year)) <= 1);
+      });
+      return hit ? toWork(hit, 'movie') : null;
+    })
+  );
+  return [...new Map(works.filter((w) => w !== null).map((w) => [w.external_id, w])).values()];
 }
 
 const isoDay = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);

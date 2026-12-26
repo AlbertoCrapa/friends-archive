@@ -1040,6 +1040,10 @@ For each table and operation, this matrix shows what is permitted for each actor
 
 > `author_id` is set to `auth.uid()` on insert and cannot be reassigned on update (the UPDATE `WITH CHECK` requires `author_id = auth.uid()`). Delete is allowed for the comment's author or the group owner (moderation).
 
+### `favourite_cinemas`
+
+Private to its owner, on the profile page too: the cinemas you go to say where you live. Read, insert and delete are limited to `user_id = auth.uid()`; nobody updates a row. At most 30 per member (trigger). Script: `docs/migrations/2026-12-26_favourite_cinemas.sql`.
+
 ### `notifications`
 
 - **Recipient** — Authenticated user whose `user_id` is on the specific `notifications` row.

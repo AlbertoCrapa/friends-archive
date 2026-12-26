@@ -67,7 +67,7 @@ export const PROVIDER_METERS: ProviderMeter[] = [
     // shows volume and their console holds the real limit.
     quota: null,
     dashboardUrl: 'https://aistudio.google.com/usage',
-    note: 'Reads pasted social links. Free tier is a per-day request cap set by Google — check their console for today’s number.',
+    note: 'Reads pasted social links and imported lists, and picks cinema photos (at most 100 calls a day). Free tier is a per-day request cap set by Google — check their console for today’s number.',
   },
   {
     id: 'omdb',
@@ -107,12 +107,14 @@ export function providerForUrl(url: string): ApiProvider | null {
  * and slugs all collapse to `:id`, and the query string — which carries the
  * key — is dropped entirely. `/api/games/3498?key=secret` becomes
  * `/api/games/:id`, so a table of endpoints stays a dozen rows long and never
- * holds a credential.
+ * holds a credential. A `#name` is kept: it never leaves for the provider, so
+ * it is how a caller tells its own calls apart on a shared endpoint.
  */
 export function endpointLabel(url: string): string {
   let path: string;
+  let hash: string;
   try {
-    path = new URL(url).pathname;
+    ({ pathname: path, hash } = new URL(url));
   } catch {
     return 'unknown';
   }
@@ -133,5 +135,5 @@ export function endpointLabel(url: string): string {
         return segment;
       })
       .join('/') || '/'
-  );
+  ) + hash;
 }

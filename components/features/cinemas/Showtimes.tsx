@@ -6,29 +6,25 @@ import type { Film } from '@/lib/cinemas';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+/** Written by hand, not in the reader's locale: the server and the phone must draw the same text. */
 const dayLabel = (day: string, today: string) => {
-  if (day === today) return 'Today';
-  const d = new Date(`${day}T12:00:00`);
-  const tomorrow = new Date(`${today}T12:00:00`);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (d.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
-  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+  const d = new Date(`${day}T12:00:00Z`);
+  const ahead = Math.round((d.getTime() - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  if (ahead === 0) return 'Today';
+  if (ahead === 1) return 'Tomorrow';
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${d.getUTCDate()}`;
 };
 
-/** WebTic times are the cinema's local time with no zone; so is the phone's, for a nearby cinema. */
-const localDay = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-export function Showtimes({ films }: { films: Film[] }) {
-  const now = new Date();
-  const today = localDay(now);
+/** `now` is Italian local time like WebTic's own ("2026-12-26T16:50:00"), taken once by the page. */
+export function Showtimes({ films, now }: { films: Film[]; now: string }) {
+  const today = now.slice(0, 10);
 
   // Upcoming shows only, grouped day → film.
   const byDay = useMemo(() => {
     const days = new Map<string, Film[]>();
     for (const f of films) {
       for (const s of f.shows) {
-        if (new Date(s.start) < now) continue;
+        if (s.start < now) continue;
         const day = s.start.slice(0, 10);
         const list = days.get(day) ?? [];
         let film = list.find((x) => x.eventId === f.eventId);
@@ -38,8 +34,7 @@ export function Showtimes({ films }: { films: Film[] }) {
       }
     }
     return [...days.entries()].sort(([a], [b]) => a.localeCompare(b));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [films]);
+  }, [films, now]);
 
   const [day, setDay] = useState(byDay[0]?.[0]);
   if (byDay.length === 0) {

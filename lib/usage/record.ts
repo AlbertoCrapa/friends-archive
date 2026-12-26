@@ -17,6 +17,29 @@ import type { ApiProvider } from './providers';
  */
 const CACHE_HIT_MS = 15;
 
+/**
+ * Calls whose endpoint ends in `#tag` over the last 24 hours, across every
+ * server. null when the meter cannot say: a caller with a budget must stop then.
+ */
+export async function callsToday(tag: string): Promise<number | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  try {
+    const res = await fetch(`${url}/rest/v1/api_usage?select=id&created_at=gte.${since}&endpoint=like.*${encodeURIComponent(`#${tag}`)}`, {
+      method: 'HEAD',
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, Prefer: 'count=exact' },
+      signal: AbortSignal.timeout(3000),
+      cache: 'no-store',
+    });
+    const total = Number(res.headers.get('content-range')?.split('/')[1] ?? NaN);
+    return res.ok && Number.isFinite(total) ? total : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ApiCallRecord {
   provider: ApiProvider;
   endpoint: string;

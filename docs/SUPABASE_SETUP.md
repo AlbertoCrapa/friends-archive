@@ -1350,11 +1350,17 @@ Supabase handles the reset email automatically. Call `resetPasswordForEmail` fro
 
 ```typescript
 await supabase.auth.resetPasswordForEmail(email, {
-  redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+  redirectTo: `${window.location.origin}/update-password`,
 });
 ```
 
-The `/reset-password` page listens for the `PASSWORD_RECOVERY` event and calls `updateUser` to set the new password.
+In **Authentication → Email Templates → Reset Password**, point the link at the app instead of `{{ .ConfirmationURL }}`:
+
+```html
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}">Reset password</a>
+```
+
+`{{ .ConfirmationURL }}` spends the one-time token on the first GET, so mail scanners that open links leave the user with `otp_expired`. With `token_hash`, `/update-password` spends it only when the new password is submitted, then calls `updateUser`.
 
 ---
 

@@ -163,3 +163,43 @@ export async function readImportChunk(text: string): Promise<unknown[] | null> {
     return null;
   }
 }
+
+/**
+ * Which of these pictures, from a cinema's website, are photos of the cinema
+ * itself. Their positions, best first; null when the model did not answer.
+ */
+export async function pickCinemaPhotos(name: string, images: { mimeType: string; data: string }[]): Promise<number[] | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const res = await fetchJson<GeminiResponse>(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent#cinema-photos`,
+    { 'x-goog-api-key': key },
+    TIMEOUT_MS,
+    0,
+    {
+      contents: [
+        {
+          parts: [
+            {
+              text: `Numbered pictures from the website of the cinema "${name.slice(0, 100)}". List the numbers of the real photographs of the cinema as a place: building, entrance, foyer, bar, auditorium, seats, screen, projection room. Leave out film posters and stills, promotions, anything with overlaid text, logos, drawings, close-ups of people, food and generic stock pictures. Best first. Empty list if none.`,
+            },
+            ...images.flatMap((image, i) => [{ text: `${i}:` }, { inline_data: { mime_type: image.mimeType, data: image.data } }]),
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        mediaResolution: 'MEDIA_RESOLUTION_LOW',
+        thinkingConfig: { thinkingLevel: 'minimal' },
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'ARRAY', items: { type: 'INTEGER' } },
+      },
+    }
+  );
+  try {
+    const list: unknown = JSON.parse(res?.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
+    return Array.isArray(list) ? [...new Set(list)].filter((n): n is number => Number.isInteger(n) && n >= 0 && n < images.length) : null;
+  } catch {
+    return null;
+  }
+}

@@ -36,7 +36,8 @@ SELECT * FROM (VALUES
   ('2026-12-10_favourite_people',       to_regclass('public.favourite_people') IS NOT NULL),
   ('2026-12-25_admin_overview',         EXISTS (SELECT 1 FROM fn WHERE proname = 'admin_overview')),
   ('2026-12-25_security_hardening',     NOT EXISTS (SELECT 1 FROM fn WHERE proname IN ('prune_api_usage', 'is_group_member') AND has_function_privilege('anon', oid, 'EXECUTE'))),
-  ('2026-12-26_personal_rating',        EXISTS (SELECT 1 FROM col WHERE c = 'item_statuses.rating'))
+  ('2026-12-26_personal_rating',        EXISTS (SELECT 1 FROM col WHERE c = 'item_statuses.rating')),
+  ('2026-12-26_favourite_cinemas',      to_regclass('public.favourite_cinemas') IS NOT NULL)
 ) AS t(migration, done)
 ORDER BY migration;
 $$;

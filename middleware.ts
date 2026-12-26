@@ -33,8 +33,9 @@ export async function middleware(request: NextRequest) {
   );
 
   // Refresh the session — this keeps the user's session alive and
-  // updates the cookie with the latest access token.
-  await supabase.auth.getUser();
+  // updates the cookie with the latest access token. The signature is checked
+  // locally: only an expired token costs a trip to Supabase.
+  await supabase.auth.getClaims();
 
   return supabaseResponse;
 }

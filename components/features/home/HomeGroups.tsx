@@ -23,7 +23,7 @@ export interface HomeGroup {
 }
 
 /** A stable number per group: everything a card varies by comes from it. */
-function seedOf(id: string) {
+export function seedOf(id: string) {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return h;
@@ -71,7 +71,7 @@ function GroupCard({ g }: { g: HomeGroup }) {
   const places = LAYOUTS[seed % LAYOUTS.length].slice(3 - covers.length);
 
   return (
-    <Link href={`/groups/${g.id}`} className={`${CARD} border border-white/10`} style={{ background: `linear-gradient(150deg, hsl(${seed % 360} 45% 26%), hsl(${(seed + 50) % 360} 50% 11%))` }}>
+    <Link href={`/groups/${g.id}`} className={`${CARD} border border-white/10`} style={{ background: `linear-gradient(150deg, hsl(${seed % 360} 45% 26%), hsl(${(seed + 50) % 360} 50% 11%)) border-box` }}>
       {/* The newest cover, blurred, lights the card in the group's own colours. */}
       {covers[0] && (
         // eslint-disable-next-line @next/next/no-img-element

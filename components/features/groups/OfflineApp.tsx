@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Download, RefreshCw, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,6 +11,7 @@ import {
   flush,
   isOffline,
   isOfflineGroup,
+  keepPages,
   lastSeenOnline,
   markSeenOnline,
   probe,
@@ -38,12 +39,20 @@ const REFRESH_KEY = 'fa-refreshed-at';
  *
  * `renderedAt` is stamped by the server; the layout is not re-rendered on
  * in-app navigation, so this runs on a real open, not on every click.
+ *
+ * It also carries the offline badge, and the sync behind it, on every page that
+ * does not have its own.
  */
-export function InstalledApp({ renderedAt }: { renderedAt: number }) {
+export function InstalledApp({ renderedAt, nickname }: { renderedAt: number; nickname: string | null }) {
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
-    if (isStandalone()) void registerWorker();
+    void (async () => {
+      if (isStandalone()) await registerWorker();
+      // The tabs, so that each opens offline even before its first visit.
+      if (!isOffline()) await keepPages(['/dashboard', '/news', '/cinemas', ...(nickname ? [`/profile/${encodeURIComponent(nickname)}`] : [])]);
+    })().catch(() => null);
     if (isOffline() || Date.now() - renderedAt < 10_000) return;
     // A refresh that cannot reach the server makes Next reload the page — which
     // the worker answers with the same copy. Once a half minute, so a weak
@@ -60,7 +69,7 @@ export function InstalledApp({ renderedAt }: { renderedAt: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return null;
+  return pathname === '/dashboard' || pathname.startsWith('/groups/') ? null : <OfflineBadge />;
 }
 
 /**
@@ -109,9 +118,9 @@ export function OfflineAppSetting({ groupId }: { groupId: string }) {
             {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
           </span>
           <span className="mt-1 block text-[12.5px] leading-relaxed text-stone-500">
-            Keeps a copy of everything you open here, posters included. Offline you can change
-            your own status, rating and notes, comment, and add titles by name — they sync and
-            get their details when you are back online.
+            Keeps a copy of everything you open, posters included, and of Home, News, Cinemas and
+            your profile. Offline you can change your own status, rating and notes, comment, add
+            titles, follow people and pick your cinemas — it all syncs when you are back online.
           </span>
         </span>
       </label>
