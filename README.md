@@ -81,3 +81,8 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 A hobby project, made to learn full-stack development and for friends to use. It is not intended
 for commercial use.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Data and images from the sources above keep their own
+terms.
