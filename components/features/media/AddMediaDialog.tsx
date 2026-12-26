@@ -564,13 +564,10 @@ export function AddMediaDialog({
             <DialogTrigger asChild>
               <Button
                 aria-label="Add item"
-                // Hard into the corner, and clear of the home indicator / rounded
-                // display cutouts that env() reports on a phone.
-                style={{
-                  bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
-                  right: 'calc(1rem + env(safe-area-inset-right, 0px))',
-                }}
-                className="fixed z-40 h-14 w-14 rounded-full p-0 shadow-[var(--shadow-3)] md:hidden"
+                // In the corner, clear of the home indicator / display cutouts
+                // that env() reports, and above the tab bar (h-14) below `sm`.
+                style={{ right: 'calc(1rem + env(safe-area-inset-right, 0px))' }}
+                className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40 h-14 w-14 rounded-full p-0 shadow-[var(--shadow-3)] md:hidden"
               >
                 <Plus className="h-5 w-5" />
               </Button>

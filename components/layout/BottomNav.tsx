@@ -21,7 +21,7 @@ export function BottomNav({ nickname }: { nickname: string | null }) {
   return (
     <nav
       aria-label="Sections"
-      className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-stone-800/60 bg-stone-950/85 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-stone-800/60 bg-stone-950/[0.97] backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       <ul className="flex">
         {tabs.map(({ href, label, Icon, match }) => {

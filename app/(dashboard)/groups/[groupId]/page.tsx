@@ -2,22 +2,18 @@ import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { createClient, getUser } from '@/lib/supabase/server';
 import { GroupRecommendations } from '@/components/features/home/GroupRecommendations';
-import { GroupMediaLoader } from '@/components/features/media/GroupMediaLoader';
+import { GroupMediaLoader, loadArchive } from '@/components/features/media/GroupMediaLoader';
+import { ArchiveSkeleton, BackFromGroup, GroupBadge, GroupDescription, MemberRoster } from '@/components/features/groups/GroupTop';
 import { RequestAccessPanel } from '@/components/features/groups/RequestAccessPanel';
 import { ShareGroupButton } from '@/components/features/groups/ShareGroupButton';
 import { Button } from '@/components/ui/button';
-import { PageLoader } from '@/components/ui/page-loader';
-import { ArrowLeft, Globe, Lock, Settings, Users } from 'lucide-react';
+import { ArrowLeft, Lock, Settings } from 'lucide-react';
 import Link from 'next/link';
 import type { JoinRequestStatus, MediaType } from '@/types';
 
 interface Props {
   params: Promise<{ groupId: string }>;
   searchParams: Promise<{ type?: 'all' | MediaType; page?: string; view?: string }>;
-}
-
-function MediaSectionLoader() {
-  return <PageLoader label="Loading catalogue" className="py-24" />;
 }
 
 export default async function GroupDetailPage({ params, searchParams }: Props) {
@@ -29,6 +25,10 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
   const user = await getUser();
 
   if (!user) redirect('/login');
+
+  // Asked now, awaited further down: the list does not queue behind the header.
+  // What you may not see, the database does not return.
+  const archive = loadArchive(groupId, user.id);
 
   const [{ data: group }, { data: membership }, { data: memberRows }, { data: joinRequest }] =
     await Promise.all([
@@ -64,7 +64,6 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
     nickname:
       ((row.profiles as unknown as { nickname?: string } | null)?.nickname ?? 'Member') as string,
   }));
-  const memberCount = roster.length;
 
   const isMember = !!membership;
   const isOwner = group.owner_id === user.id;
@@ -106,30 +105,14 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
     <div className="space-y-8">
       {/* Group header — renders immediately */}
       <header className="space-y-3">
-        <Link
-          href={isMember ? '/dashboard' : '/dashboard#public-groups'}
-          className="inline-flex items-center gap-1.5 text-[12.5px] text-stone-500 transition-colors hover:text-stone-200"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {isMember ? 'My archives' : 'Public groups'}
-        </Link>
+        <BackFromGroup isMember={isMember} />
 
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0 space-y-2">
             <h1 className="page-title">{group.name}</h1>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-stone-800 px-1.5 py-0.5 text-[11.5px] font-medium text-stone-400">
-                {group.visibility === 'public' ? (
-                  <>
-                    <Globe className="h-2.5 w-2.5" /> Public
-                  </>
-                ) : (
-                  <>
-                    <Lock className="h-2.5 w-2.5" /> Private
-                  </>
-                )}
-              </span>
+              <GroupBadge visibility={group.visibility} />
               {!isMember ? (
                 <span className="rounded-[var(--radius-sm)] bg-stone-800 px-1.5 py-0.5 text-[11.5px] font-medium text-stone-500">
                   Read only
@@ -138,12 +121,10 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
             </div>
 
             {group.description ? (
-              <p className="max-w-2xl text-[13.5px] leading-relaxed text-stone-500">
-                {group.description}
-              </p>
+              <GroupDescription text={group.description} />
             ) : null}
 
-            <MemberRoster members={roster} count={memberCount} />
+            <MemberRoster members={roster.map((member) => member.nickname)} />
 
             {!isMember ? (
               <div className="pt-1">
@@ -167,8 +148,10 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
       </header>
 
       {/* Media section — streams in with skeleton */}
-      <Suspense fallback={<MediaSectionLoader />}>
+      <Suspense fallback={<ArchiveSkeleton />}>
         <GroupMediaLoader
+          archive={archive}
+          members={roster}
           groupId={groupId}
           groupName={group.name}
           userId={user.id}
@@ -184,50 +167,10 @@ export default async function GroupDetailPage({ params, searchParams }: Props) {
       {isMember && (
         <Suspense fallback={null}>
           <div className="mt-12">
-            <GroupRecommendations groupId={groupId} groupName={group.name} userId={user.id} />
+            <GroupRecommendations archive={archive} groupId={groupId} groupName={group.name} userId={user.id} />
           </div>
         </Suspense>
       )}
     </div>
-  );
-}
-
-/**
- * Who is in this group. Names, not a number: an archive is the people keeping
- * it, and a count of five tells you nothing about whether you know them.
- *
- * Written as a sentence, not as chips. Chips made the members look exactly like
- * the Private badge sitting two lines above them — same pill, same size, same
- * grey — so a phone showed one undifferentiated field of little boxes. A badge
- * marks a STATE; a list of people is just text, and reads as text.
- */
-function MemberRoster({
-  members,
-  count,
-}: {
-  members: { id: string; nickname: string }[];
-  count: number;
-}) {
-  const shown = members.slice(0, 5);
-  const extra = count - shown.length;
-
-  return (
-    <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-stone-500">
-      <Users className="h-3.5 w-3.5 shrink-0 text-stone-600" aria-hidden />
-      <span className="shrink-0 font-medium text-stone-400">
-        {count} {count === 1 ? 'member' : 'members'}
-      </span>
-      {shown.length > 0 ? (
-        <>
-          <span aria-hidden className="shrink-0 text-stone-700">
-            ·
-          </span>
-          <span className="truncate">
-            {shown.map((member) => member.nickname).join(', ')}
-            {extra > 0 ? ` and ${extra} more` : ''}
-          </span>
-        </>
-      ) : null}
-    </p>
   );
 }

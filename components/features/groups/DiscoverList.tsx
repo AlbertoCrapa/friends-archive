@@ -12,6 +12,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { PeekLink } from '@/components/ui/peek-link';
 import { motion } from 'framer-motion';
 import { BookOpen, Clock, Search, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -194,7 +195,7 @@ function DiscoverCard({
 
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-[var(--radius-lg)] bg-stone-900 border border-white/[0.07] transition-[border-color] duration-[var(--duration-standard)] ease-[var(--ease-standard)] hover:border-white/25">
-      <Link href={`/groups/${group.id}`} className="group block">
+      <PeekLink href={`/groups/${group.id}`} peek={{ title: group.name, description: group.description, visibility: 'public' }} className="group block">
         <div className="relative h-[78px] overflow-hidden bg-stone-800">
           {covers.length > 0 ? (
             <div className="flex h-full scale-[1.03] opacity-80 transition-[opacity,scale] duration-[var(--duration-drift)] ease-[var(--ease-drift)] group-hover:scale-[1.06] group-hover:opacity-100">
@@ -220,14 +221,14 @@ function DiscoverCard({
             </span>
           ) : null}
         </div>
-      </Link>
+      </PeekLink>
 
       <div className="flex flex-1 flex-col gap-2 p-4 pt-3">
-        <Link href={`/groups/${group.id}`} className="group">
+        <PeekLink href={`/groups/${group.id}`} peek={{ title: group.name, description: group.description, visibility: 'public' }} className="group">
           <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug tracking-[-0.02em] text-stone-50 transition-colors group-hover:text-amber-300">
             {group.name}
           </h3>
-        </Link>
+        </PeekLink>
 
         {group.description ? (
           <p className="line-clamp-2 text-[12.5px] leading-snug text-stone-400">

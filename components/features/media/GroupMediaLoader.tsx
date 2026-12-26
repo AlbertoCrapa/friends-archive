@@ -1,9 +1,14 @@
-import { createClient } from '@/lib/supabase/server';
+import { createClient, myNickname } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetchAll';
 import { GroupMediaSection } from './GroupMediaSection';
 import type { ConsumptionRecord, ItemStatus, MediaItemWithDetails, MediaType } from '@/types';
 
+export type Archive = Awaited<ReturnType<typeof loadArchive>>;
+
 interface Props {
+  archive: Promise<Archive>;
+  /** The group's roster, which the page has read already. */
+  members: { id: string; nickname: string }[];
   groupId: string;
   /** Passed down so the send dialog can name the archive titles are leaving. */
   groupName: string;
@@ -15,24 +20,13 @@ interface Props {
   initialView?: 'list' | 'grid' | 'stats';
 }
 
-export async function GroupMediaLoader({
-  groupId,
-  groupName,
-  userId,
-  isMember,
-  isOwner,
-  initialActiveType,
-  initialPage,
-  initialView = 'list',
-}: Props) {
+/** Everything the archive is drawn from, in one round: no read here needs another's answer. */
+export async function loadArchive(groupId: string, userId: string) {
   const supabase = await createClient();
-
-  const [
-    { data: currentProfile },
-    { data: items },
-    { data: memberRows },
-  ] = await Promise.all([
-    supabase.from('profiles').select('nickname').eq('id', userId).single(),
+  // Everything is asked BY GROUP, through the join, never by a list of item
+  // ids: a few hundred uuids overflow the request URL, the call fails, and every
+  // status silently reads "Planned".
+  const [{ data: items }, { data: consumptionRows }, { data: statusRows }, { data: optOutRows }] = await Promise.all([
     fetchAll((from, to) =>
       supabase
         .from('media_items')
@@ -42,18 +36,6 @@ export async function GroupMediaLoader({
         .order('id')
         .range(from, to)
     ),
-    supabase.from('group_members').select('user_id, profiles(nickname)').eq('group_id', groupId),
-  ]);
-
-  const adderIds = Array.from(new Set((items ?? []).map((item) => item.added_by)));
-
-  // Everything below is asked BY GROUP, through the join, never by a list of item
-  // ids: a few hundred uuids overflow the request URL, the call fails, and every
-  // status silently reads "Planned".
-  const [{ data: adders }, { data: consumptionRows }, { data: statusRows }, { data: optOutRows }] = await Promise.all([
-    adderIds.length > 0
-      ? supabase.from('profiles').select('id, nickname').in('id', adderIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; nickname: string }> }),
     fetchAll((from, to) =>
       supabase
         .from('consumption_records')
@@ -85,6 +67,31 @@ export async function GroupMediaLoader({
         .range(from, to)
     ),
   ]);
+  return { items, consumptionRows, statusRows, optOutRows };
+}
+
+export async function GroupMediaLoader({
+  archive,
+  members,
+  groupId,
+  groupName,
+  userId,
+  isMember,
+  isOwner,
+  initialActiveType,
+  initialPage,
+  initialView = 'list',
+}: Props) {
+  const [{ items, consumptionRows, statusRows, optOutRows }, nickname] = await Promise.all([archive, myNickname()]);
+
+  // Whoever added a title is nearly always still in the group: only the ones who
+  // left cost a second read.
+  const addersById = new Map(members.map((member) => [member.id, member.nickname]));
+  const left = [...new Set(items.map((item) => item.added_by))].filter((id) => !addersById.has(id));
+  if (left.length > 0) {
+    const { data } = await (await createClient()).from('profiles').select('id, nickname').in('id', left);
+    for (const adder of data ?? []) addersById.set(adder.id, adder.nickname);
+  }
 
   const consumedSet = new Set(
     (consumptionRows ?? [])
@@ -92,7 +99,6 @@ export async function GroupMediaLoader({
       .map((row) => row.media_item_id)
   );
 
-  const addersById = new Map((adders ?? []).map((adder) => [adder.id, adder.nickname]));
   const consumptionByItemId = new Map<string, ConsumptionRecord[]>();
 
   for (const row of consumptionRows ?? []) {
@@ -124,15 +130,6 @@ export async function GroupMediaLoader({
     consumption_records: consumptionByItemId.get(item.id) ?? [],
   }));
 
-  const memberIds = (memberRows ?? []).map((row) => row.user_id);
-
-  // Nicknames for the stats view. The join can come back as an object or a
-  // one-element array depending on how PostgREST resolves the relationship.
-  const members = (memberRows ?? []).map((row) => {
-    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-    return { id: row.user_id, nickname: profile?.nickname ?? 'Member' };
-  });
-
   // itemId -> user_ids that marked it 'not interested'.
   const notInterestedByItem: Record<string, string[]> = {};
   for (const row of optOutRows ?? []) {
@@ -144,10 +141,10 @@ export async function GroupMediaLoader({
       groupId={groupId}
       groupName={groupName}
       userId={userId}
-      currentUserNickname={currentProfile?.nickname ?? null}
+      currentUserNickname={nickname}
       isMember={isMember}
       isOwner={isOwner}
-      memberIds={memberIds}
+      memberIds={members.map((member) => member.id)}
       members={members}
       notInterestedByItem={notInterestedByItem}
       initialItems={enrichedItems}

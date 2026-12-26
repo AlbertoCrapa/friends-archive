@@ -3,15 +3,14 @@
 // never stored or logged. Requires a session.
 
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getUser } from '@/lib/supabase/server';
 import { cinemasNear } from '@/lib/cinemas';
 import { rateGuard } from '@/lib/rateGuard';
 
 const overBudget = rateGuard(30, 60_000);
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) return NextResponse.json({ cinemas: [] }, { status: 401 });
   if (overBudget(user.id)) return NextResponse.json({ cinemas: [] }, { status: 429 });
 

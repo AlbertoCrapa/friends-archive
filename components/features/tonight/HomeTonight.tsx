@@ -1,10 +1,11 @@
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetchAll';
-import { pool, type TonightItem } from '@/lib/tonight';
+import { genresOf, pool, type TonightItem } from '@/lib/tonight';
 import { TonightWidget } from './TonightWidget';
 
 // ponytail: Home carries at most this many per group; the group page has them all.
-const PER_GROUP = 60;
+// Enough that a genre picked here still has something to show.
+const PER_GROUP = 150;
 
 export async function HomeTonight({ groups }: { groups: { id: string; name: string }[] }) {
   if (groups.length === 0) return null;
@@ -14,7 +15,7 @@ export async function HomeTonight({ groups }: { groups: { id: string; name: stri
     fetchAll((from, to) =>
       supabase
         .from('media_items')
-        .select('id, group_id, title, type, external_id, image_url, added_by, created_at, minutes:metadata->duration_minutes')
+        .select('id, group_id, title, type, genre, external_id, image_url, added_by, created_at, minutes:metadata->duration_minutes')
         .in('group_id', ids)
         .in('type', ['movie', 'tv_series'])
         .order('id')
@@ -47,6 +48,7 @@ export async function HomeTonight({ groups }: { groups: { id: string; name: stri
       added_by: i.added_by,
       created_at: i.created_at,
       minutes: typeof i.minutes === 'number' ? i.minutes : null,
+      genres: genresOf(i.genre),
       out: out.get(i.id) ?? [],
     }));
     // What everyone can watch comes first, then what only some can.

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PeekLink } from '@/components/ui/peek-link';
 import { motion } from 'framer-motion';
 import { Clock, Crown, Lock, Plus } from 'lucide-react';
 import { safeImageUrl } from '@/lib/utils';
@@ -12,6 +13,7 @@ const TYPES: MediaType[] = ['movie', 'tv_series', 'book', 'video_game'];
 export interface HomeGroup {
   id: string;
   name: string;
+  description: string | null;
   visibility: 'public' | 'private';
   isOwner: boolean;
   itemCount: number;
@@ -71,7 +73,7 @@ function GroupCard({ g }: { g: HomeGroup }) {
   const places = LAYOUTS[seed % LAYOUTS.length].slice(3 - covers.length);
 
   return (
-    <Link href={`/groups/${g.id}`} className={`${CARD} border border-white/10`} style={{ background: `linear-gradient(150deg, hsl(${seed % 360} 45% 26%), hsl(${(seed + 50) % 360} 50% 11%)) border-box` }}>
+    <PeekLink href={`/groups/${g.id}`} peek={{ title: g.name, description: g.description, members: g.members, visibility: g.visibility }} className={`${CARD} border border-white/10`} style={{ background: `linear-gradient(150deg, hsl(${seed % 360} 45% 26%), hsl(${(seed + 50) % 360} 50% 11%)) border-box` }}>
       {/* The newest cover, blurred, lights the card in the group's own colours. */}
       {covers[0] && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -120,7 +122,7 @@ function GroupCard({ g }: { g: HomeGroup }) {
           {TYPES.map((t) => total > 0 && g.typeCounts[t] > 0 && <span key={t} style={{ width: `${(g.typeCounts[t] / total) * 100}%`, background: `var(--chart-${t})` }} />)}
         </span>
       </span>
-    </Link>
+    </PeekLink>
   );
 }
 

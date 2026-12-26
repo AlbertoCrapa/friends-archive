@@ -12,30 +12,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { TitleSheet, useAddWork, type SheetGroup } from '@/components/features/home/TitleSheet';
+import { CARD_W, type RailVariant } from '@/components/features/home/RailSkeleton';
 import type { RailWork } from '@/lib/home';
 
 export type RailGroup = SheetGroup;
 
-/**
- * How a rail looks — each kind of list gets its own shape, so Home reads as
- * sections rather than one long shelf:
- *   feature  big landscape stills (in cinemas now)
- *   poster   classic posters (streaming, recommendations)
- *   ranked   posters with a big rank number (what everyone watches)
- *   wide     landscape key art (games)
- *   book     smaller covers with a spine shadow (books)
- */
-export type RailVariant = 'feature' | 'poster' | 'ranked' | 'wide' | 'book';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-
-const CARD_W: Record<RailVariant, string> = {
-  feature: 'w-[82vw] max-w-[26rem]',
-  poster: 'w-32 sm:w-36',
-  ranked: 'w-40 sm:w-44',
-  wide: 'w-72 sm:w-80',
-  book: 'w-24 sm:w-28',
-};
 
 function QuickAdd({ work, groups, onAdd }: { work: RailWork; groups: RailGroup[]; onAdd: (g: RailGroup) => void }) {
   // Radix opens a menu on pointer DOWN, so a swipe that starts on the "+"

@@ -13,7 +13,7 @@
 // ============================================================================
 
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getUser } from '@/lib/supabase/server';
 import { searchExternal } from '@/lib/providers';
 import { fetchImageBase64, fetchLinkPreview } from '@/lib/providers/socialPreview';
 import { recognizeWorks } from '@/lib/providers/gemini';
@@ -24,10 +24,7 @@ import { rateGuard } from '@/lib/rateGuard';
 const overBudget = rateGuard(8, 60_000);
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PeekLink } from '@/components/ui/peek-link';
 import { motion } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,8 @@ interface Props {
   isOwnProfile: boolean;
   visibleGroups: Group[];
   ownedCount: number;
-  consumedCount: number;
+  /** A node: counting it takes a moment, and nothing else here waits for it. */
+  consumedCount: React.ReactNode;
   /** The insights, between the header and the archives. */
   children?: React.ReactNode;
 }
@@ -55,26 +57,17 @@ export function ProfileContent({
   return (
     <div className="max-w-2xl space-y-12">
       {/* Back nav */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: EASE }}
-      >
+      <div>
         <Link href="/dashboard">
           <Button variant="ghost" size="sm" className="gap-2 -ml-2">
             <ArrowLeft className="h-3.5 w-3.5" />
             Dashboard
           </Button>
         </Link>
-      </motion.div>
+      </div>
 
-      {/* Profile header */}
-      <motion.div
-        className="space-y-6"
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: EASE, delay: 0.06 }}
-      >
+      {/* Profile header. It does not fade in: the loading screen already shows it. */}
+      <div className="space-y-6">
         <div className="space-y-2">
           <p
             className="font-mono text-xs "
@@ -105,7 +98,7 @@ export function ProfileContent({
               className="flex-1 px-5 py-4 space-y-1 border-r border-stone-800/50 last:border-r-0"
               style={i === 0 ? { backgroundColor: 'var(--color-surface)' } : {}}
             >
-              <p className="font-serif text-2xl text-stone-100">{stat.value}</p>
+              <div className="font-serif text-2xl text-stone-100">{stat.value}</div>
               <p
                 className="font-mono text-[10px]"
                 style={{ color: '#52525b' }}
@@ -115,7 +108,7 @@ export function ProfileContent({
             </div>
           ))}
         </div>
-      </motion.div>
+      </div>
 
       {children}
 
@@ -178,8 +171,9 @@ export function ProfileContent({
                 animate="visible"
                 className="border-b border-stone-800/30 last:border-b-0"
               >
-                <Link
+                <PeekLink
                   href={`/groups/${g.id}`}
+                  peek={{ title: g.name, description: g.description, visibility: g.visibility }}
                   className="group flex items-start justify-between gap-4 px-5 py-4 hover:bg-stone-900/30 transition-colors cursor-pointer"
                 >
                   {/* Left */}
@@ -228,7 +222,7 @@ export function ProfileContent({
                       {g.role}
                     </p>
                   </div>
-                </Link>
+                </PeekLink>
               </motion.div>
             ))}
           </div>

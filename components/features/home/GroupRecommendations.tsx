@@ -2,18 +2,13 @@ import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetchAll';
 import { REC_SET, recommendFor } from '@/lib/home';
 import { Rail } from '@/components/features/home/Rail';
+import type { Archive } from '@/components/features/media/GroupMediaLoader';
 
 /** Server component, streamed in under the catalogue so it never delays the list. */
-export async function GroupRecommendations({ groupId, groupName, userId }: { groupId: string; groupName: string; userId: string }) {
+export async function GroupRecommendations({ archive, groupId, groupName, userId }: { archive: Promise<Archive>; groupId: string; groupName: string; userId: string }) {
   const supabase = await createClient();
-  const [{ data }, { data: rated }] = await Promise.all([
-    supabase
-      .from('media_items')
-      .select('id, external_id, title')
-      .eq('group_id', groupId)
-      .not('external_id', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(500),
+  const [{ items: titles }, { data: rated }] = await Promise.all([
+    archive,
     fetchAll((from, to) =>
       supabase
         .from('item_statuses')
@@ -26,7 +21,7 @@ export async function GroupRecommendations({ groupId, groupName, userId }: { gro
   ]);
   const ratings = new Map<string, number[]>();
   for (const row of rated) ratings.set(row.media_item_id, [...(ratings.get(row.media_item_id) ?? []), row.rating]);
-  const items = (data ?? []).map((row) => ({
+  const items = titles.filter((row) => row.external_id).slice(0, 500).map((row) => ({
     external_id: row.external_id as string,
     title: row.title as string,
     ratings: ratings.get(row.id) ?? [],

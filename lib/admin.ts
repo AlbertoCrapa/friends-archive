@@ -17,6 +17,12 @@ function adminEmails(): string[] {
     .filter(Boolean);
 }
 
+/** The session's address is on the list. Good enough to draw a link, never to show data. */
+export async function claimsAdmin(): Promise<boolean> {
+  const claimed = (await getUser())?.email?.toLowerCase();
+  return !!claimed && adminEmails().includes(claimed);
+}
+
 /**
  * The signed-in user's email if they are an operator, otherwise null.
  *
@@ -26,17 +32,13 @@ function adminEmails(): string[] {
  * there.
  */
 export async function requireAdmin(): Promise<string | null> {
-  const allowed = adminEmails();
-  if (allowed.length === 0) return null;
-
-  const claimed = (await getUser())?.email?.toLowerCase();
-  if (!claimed || !allowed.includes(claimed)) return null;
+  if (!(await claimsAdmin())) return null;
 
   // What follows reads with the service role: ask Auth that this session is
   // still alive and the address still theirs, not just that the token is signed.
   const { data: { user } } = await (await createClient()).auth.getUser();
   const email = user?.email?.toLowerCase();
-  return email && allowed.includes(email) ? email : null;
+  return email && adminEmails().includes(email) ? email : null;
 }
 
 /** True when nobody is configured — the admin page uses this to say so. */

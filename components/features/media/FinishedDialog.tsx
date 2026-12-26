@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogSheetContent, DialogSheetFooter, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
-import { useItemVerdicts } from '@/hooks/useItemVerdicts';
+import { knownOf, useItemVerdicts } from '@/hooks/useItemVerdicts';
 import { isOffline } from '@/lib/offline';
 import { sendComment } from './CommentThread';
 import { MediaPoster } from './MediaPoster';
@@ -54,6 +54,7 @@ export function FinishedDialog({ item, userId, nickname, onClose }: Props) {
   const { ratings, loaded, ratingsEnabled, saveRating } = useItemVerdicts({
     itemId: shown?.id ?? null,
     enabled: !!item,
+    known: shown ? knownOf(shown, userId) : undefined,
   });
   const rating = ratings[userId] ?? 0;
   const saving = useRef<Promise<void> | null>(null);

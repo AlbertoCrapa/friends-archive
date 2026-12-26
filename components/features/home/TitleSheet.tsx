@@ -46,6 +46,8 @@ export function useRatings(id: string | null) {
       .then(({ ratings: found }: { ratings: Rating[] }) => {
         if (!live) return;
         setRatings(found);
+        // None can also mean the service was down: ask again next time.
+        if (found.length === 0) return;
         try {
           localStorage.setItem(key, JSON.stringify({ at: Date.now(), ratings: found }));
         } catch {}
@@ -169,14 +171,15 @@ export function TitleSheet({
       >
         {w && (
           <DialogSheetBody className="p-0 md:p-0">
-            <div className="relative">
-              {(w.backdrop ?? w.image) && (
+            <div className={`relative overflow-hidden ${w.backdrop || w.image ? 'h-56 md:h-80' : ''}`}>
+              {/* The poster you pressed, blurred: it is on the device, so the top is never empty while the still loads. */}
+              {w.image && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={w.backdrop ?? w.image!}
-                  alt=""
-                  className={`h-56 w-full object-cover md:h-80 ${w.backdrop ? '' : 'scale-110 opacity-60 blur-xl'}`}
-                />
+                <img src={w.image} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
+              )}
+              {w.backdrop && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={w.backdrop} src={w.backdrop} alt="" className="relative h-full w-full object-cover" />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-[#0b0b0f]/40 to-transparent" />
               <DialogClose

@@ -28,6 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PersonName } from '@/components/features/people/PersonName';
 import { GlideSelect } from '@/components/micro/GlideSelect';
 import { SwipeRow } from '@/components/micro/SwipeRow';
 import { WarmTooltip, WarmTooltipGroup } from '@/components/micro/WarmTooltip';
@@ -787,18 +788,7 @@ function MetaSummary({ item }: { item: MediaItem }) {
         {people.map((person, i) => (
           <Fragment key={person.name}>
             {i > 0 && ', '}
-            {person.url ? (
-              <a
-                href={person.url}
-                {...(person.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                onClick={(event) => event.stopPropagation()}
-                className="underline decoration-dotted underline-offset-2 transition-colors hover:text-amber-400"
-              >
-                {person.name}
-              </a>
-            ) : (
-              person.name
-            )}
+            <PersonName person={person} className="underline decoration-dotted underline-offset-2 transition-colors hover:text-amber-400" />
           </Fragment>
         ))}
       </span>,

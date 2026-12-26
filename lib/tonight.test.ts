@@ -1,11 +1,11 @@
 // npx tsx lib/tonight.test.ts
 import assert from 'node:assert/strict';
-import { fromArchive, pick, pool, rotate, streamsOn, type TonightItem } from './tonight';
+import { fromArchive, genresOf, inMood, pick, pool, rotate, streamsOn, type TonightItem } from './tonight';
 import type { ItemStory, MediaItemWithDetails } from '@/types';
 
 const item = (id: string, over: Partial<TonightItem> = {}): TonightItem => ({
   id, title: id, type: 'movie', external_id: `tmdb:movie:${id}`, image_url: null, added_by: 'ann',
-  created_at: `2026-01-0${id}T00:00:00Z`, minutes: 100, out: [], ...over,
+  created_at: `2026-01-0${id}T00:00:00Z`, minutes: 100, genres: null, out: [], ...over,
 });
 const ids = (list: TonightItem[]) => list.map((i) => i.id).join('');
 const story = (names: string[], kind: 'stream' | 'buy' = 'stream') =>
@@ -28,7 +28,22 @@ const net = pick(long, new Map([['tmdb:movie:1', story(['Netflix'])], ['tmdb:mov
 assert.equal(ids(net.picks), '1');
 assert.equal(net.unknown, 2);
 
-const row = (status: string) => ({ ...item('1'), status, metadata: { duration_minutes: 90 }, consumption_records: [{ user_id: 'me' }, { user_id: 'bob' }] }) as unknown as MediaItemWithDetails;
+assert.deepEqual(genresOf('Crime, Drama'), ['Thriller & crime', 'Drama'], 'a crime series sits with the thrillers');
+assert.deepEqual(genresOf('Sci-Fi & Fantasy'), genresOf('Science Fiction'), 'series and films meet');
+assert.deepEqual(genresOf('Talk'), [], 'tagged, just nothing we offer');
+assert.equal(genresOf(''), null);
+const mood = [
+  item('1', { genres: ['Comedy', 'Romance'] }), item('2', { genres: ['Comedy'] }),
+  item('3', { genres: ['Comedy'], type: 'tv_series' }), item('4'), item('5', { genres: [] }),
+];
+assert.equal(ids(inMood(mood, '', []).fits), '12345', 'nothing asked, nothing dropped');
+assert.equal(ids(inMood(mood, '', ['Comedy']).fits), '123');
+assert.equal(inMood(mood, '', ['Comedy']).untagged, 1);
+assert.equal(ids(inMood(mood, '', ['Comedy', 'Romance']).fits), '1', 'two genres narrow');
+assert.equal(ids(inMood(mood, 'tv_series', ['Comedy']).fits), '3');
+
+const row = (status: string) => ({ ...item('1'), status, genre: 'Horror', metadata: { duration_minutes: 90 }, consumption_records: [{ user_id: 'me' }, { user_id: 'bob' }] }) as unknown as MediaItemWithDetails;
 assert.deepEqual(fromArchive([row('plan_to_consume')], { 1: ['cleo'] }, 'me')[0].out, ['bob', 'cleo'], 'my live status wins over my old record');
 assert.deepEqual(fromArchive([row('completed')], {}, 'me')[0].out, ['bob', 'me']);
+assert.deepEqual(fromArchive([row('completed')], {}, 'me')[0].genres, ['Horror']);
 console.log('tonight ok');

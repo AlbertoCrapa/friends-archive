@@ -13,10 +13,16 @@
 // is shared between users and keyed by URL. Searches are snapped to a ~10 km
 // grid so neighbours share one cached call per week.
 //
+// Mapbox and WebTic answer in a fraction of a second, OpenStreetMap when it
+// feels like it. So a cinema's page opens on cinemaSoon(), which does not wait
+// for the slow ones, and fills in the rest from cinemaById() as it arrives.
+//
 // A cinema's id is its own position ("45.46220_9.18558"): the detail page
 // re-runs the (cached) area search around it and picks the cinema at distance 0.
 // ============================================================================
 
+import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { fetchJson } from '@/lib/providers/http';
 import { stripTags } from '@/lib/providers/socialPreview';
 
@@ -147,35 +153,86 @@ function osmPhoto(t: Record<string, string>): string | null {
   }
 }
 
+/**
+ * The first real answer. The next one is tried as soon as one fails, or is
+ * still silent after `patience` ms: a sleeping server must not hold the line.
+ */
+export function firstAnswer<T>(tries: (() => Promise<T | null>)[], patience: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    let next = 0;
+    let waiting = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const start = () => {
+      clearTimeout(timer);
+      if (next === tries.length) return;
+      waiting++;
+      timer = setTimeout(start, patience);
+      tries[next++]().catch(() => null).then((answer) => {
+        waiting--;
+        if (answer !== null) {
+          next = tries.length;
+          clearTimeout(timer);
+          resolve(answer);
+        } else if (next < tries.length) start();
+        else if (waiting === 0) resolve(null);
+      });
+    };
+    start();
+  });
+}
+
+// Remembered by area, not by server: otherwise a dead first server is asked
+// again on every visit, even when the second one's answer is already here.
+// Throws when nobody answered, so that a failure is never remembered.
+const osmArea = unstable_cache(
+  async (lat: number, lon: number): Promise<Partial_[]> => {
+    const found = await askOsm(lat, lon);
+    if (!found) throw new Error('no OpenStreetMap server answered');
+    return found;
+  },
+  ['cinemas-osm-1'],
+  { revalidate: WEEK }
+);
+
+// All of them down: leave them alone for two minutes instead of making everyone wait.
+let osmDownUntil = 0;
+
 async function fromOsm(lat: number, lon: number): Promise<Partial_[]> {
+  if (Date.now() < osmDownUntil) return [];
+  return osmArea(lat, lon).catch(() => {
+    osmDownUntil = Date.now() + 120_000;
+    return [];
+  });
+}
+
+async function askOsm(lat: number, lon: number): Promise<Partial_[] | null> {
   const data = encodeURIComponent(
     `[out:json][timeout:20];nwr["amenity"="cinema"](around:${RADIUS_M + 8000},${lat},${lon});out center tags;`
   );
-  for (const server of OVERPASS) {
-    const res = await fetchJson<{ elements?: OsmElement[] }>(`${server}?data=${data}`, UA, 8000, WEEK);
-    if (!res?.elements) continue;
-    return res.elements.flatMap((el) => {
-      const t = el.tags ?? {};
-      const la = el.lat ?? el.center?.lat;
-      const lo = el.lon ?? el.center?.lon;
-      if (!t.name || la == null || lo == null) return [];
-      const street = [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ');
-      return [{
-        ...blank,
-        name: t.name,
-        lat: la,
-        lon: lo,
-        address: [street, t['addr:city']].filter(Boolean).join(', ') || null,
-        website: t.website ?? t['contact:website'] ?? null,
-        phone: t.phone ?? t['contact:phone'] ?? null,
-        screens: Number(t.screen) || null,
-        wikidata: /^Q\d+$/.test(t.wikidata ?? '') ? t.wikidata : null,
-        image: osmPhoto(t),
-        wheelchair: t.wheelchair ?? null,
-      }];
-    });
-  }
-  return [];
+  const elements = await firstAnswer(
+    OVERPASS.map((server) => async () => (await fetchJson<{ elements?: OsmElement[] }>(`${server}?data=${data}`, UA, 6000, WEEK))?.elements ?? null),
+    1200
+  );
+  return elements?.flatMap((el) => {
+    const t = el.tags ?? {};
+    const la = el.lat ?? el.center?.lat;
+    const lo = el.lon ?? el.center?.lon;
+    if (!t.name || la == null || lo == null) return [];
+    const street = [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ');
+    return [{
+      ...blank,
+      name: t.name,
+      lat: la,
+      lon: lo,
+      address: [street, t['addr:city']].filter(Boolean).join(', ') || null,
+      website: t.website ?? t['contact:website'] ?? null,
+      phone: t.phone ?? t['contact:phone'] ?? null,
+      screens: Number(t.screen) || null,
+      wikidata: /^Q\d+$/.test(t.wikidata ?? '') ? t.wikidata : null,
+      image: osmPhoto(t),
+      wheelchair: t.wheelchair ?? null,
+    }];
+  }) ?? null;
 }
 
 export interface WikiPhoto {
@@ -249,31 +306,30 @@ export async function photoCredit(image: string | null) {
 
 interface WebticLocal { LocalId: number; Description: string; Town: string; Lat: number; Lng: number }
 
-// The portal list is ~2 MB — over Next's fetch-cache limit — so it is kept in
-// memory instead, once per server instance per day.
-// ponytail: per-instance memo; move to a table if cold starts make it hurt.
-let webticMemo: { at: number; locals: WebticLocal[] } | null = null;
-
-async function webticLocals(): Promise<WebticLocal[]> {
-  if (webticMemo && Date.now() - webticMemo.at < 24 * 3600_000) return webticMemo.locals;
+// The portal list is ~2 MB, close to Next's cache limit; the part we use is
+// 40 KB, so that is what is kept, for a day, shared by every server instance.
+// Throws when WebTic is down, so that an empty list is never remembered.
+const webticList = unstable_cache(async (): Promise<WebticLocal[]> => {
   const res = await fetchJson<{
     Data?: {
       WebticLocals?: Record<string, WebticLocal>;
       WebticTitles?: Record<string, { ClassType?: string; Provinces?: { Locals: { LocalId: number }[] }[] }>;
     };
-  }>('https://restapi.webtic.it/WebticPortal/WebticPortalData', UA, 15_000, 0, {});
+  }>('https://restapi.webtic.it/WebticPortal/WebticPortalData', UA, 8000, 0, {});
   const data = res?.Data;
-  if (!data?.WebticLocals) return webticMemo?.locals ?? [];
+  if (!data?.WebticLocals) throw new Error('WebTic did not answer');
   // Only places currently showing films — the list also has theatres and box offices.
   const showingFilms = new Set<number>();
   for (const t of Object.values(data.WebticTitles ?? {})) {
     if (t.ClassType !== 'Cinema') continue;
     for (const p of t.Provinces ?? []) for (const l of p.Locals) showingFilms.add(l.LocalId);
   }
-  const locals = Object.values(data.WebticLocals).filter((l) => showingFilms.has(l.LocalId));
-  webticMemo = { at: Date.now(), locals };
-  return locals;
-}
+  return Object.values(data.WebticLocals)
+    .filter((l) => showingFilms.has(l.LocalId))
+    .map(({ LocalId, Description, Town, Lat, Lng }) => ({ LocalId, Description, Town, Lat, Lng }));
+}, ['webtic-locals-1'], { revalidate: 24 * 3600 });
+
+const webticLocals = () => webticList().catch((): WebticLocal[] => []);
 
 // ── Merge ───────────────────────────────────────────────────────────────────
 
@@ -299,17 +355,27 @@ function mergeInto(base: Partial_, extra: Partial_): Partial_ {
   return out;
 }
 
-export async function cinemasNear(lat: number, lon: number): Promise<Cinema[]> {
+/** One area's sources, asked once per page however many parts of it need them. */
+const sourcesAround = cache((lat: number, lon: number) => ({
+  mapbox: fromMapbox(lat, lon),
+  osm: fromOsm(lat, lon),
+  webtic: webticLocals(),
+  photos: fromWikidata(lat, lon),
+}));
+
+/** `patience`: ms to wait for the slow sources (OpenStreetMap, Wikidata) before going on without them. */
+export async function cinemasNear(lat: number, lon: number, patience?: number): Promise<Cinema[]> {
   // ~5 km cells: small enough that a city's centre is in its own cell (Mapbox
   // returns at most 25 places per call), big enough to share the cache.
   const cLat = Math.round(lat * 20) / 20;
   const cLon = Math.round(lon * 20) / 20;
-  const [mapbox, osm, webtic, photos] = await Promise.all([
-    fromMapbox(cLat, cLon), fromOsm(cLat, cLon), webticLocals(), fromWikidata(cLat, cLon),
-  ]);
+  const from = sourcesAround(cLat, cLon);
+  const soon = <T,>(list: Promise<T[]>) =>
+    patience === undefined ? list : Promise.race([list, new Promise<T[]>((r) => setTimeout(r, patience, []))]);
+  const [mapbox, osm, webtic, photos] = await Promise.all([from.mapbox, soon(from.osm), from.webtic, soon(from.photos)]);
 
-  const merged: Partial_[] = [];
-  merged.push(...mapbox);
+  // Copies: the sources are shared, and the merge writes on these.
+  const merged: Partial_[] = mapbox.map((c) => ({ ...c }));
   for (const c of osm) {
     const i = nearestSame(merged, c);
     if (i === -1) merged.push({ ...c, confirmed: true });
@@ -337,6 +403,16 @@ export async function cinemasNear(lat: number, lon: number): Promise<Cinema[]> {
     .map((c) => ({ ...c, id: cinemaId(c.lat, c.lon), distance: Math.round(distance(lat, lon, c.lat, c.lon)) }))
     .filter((c) => c.distance <= RADIUS_M)
     .sort((a, b) => a.distance - b.distance);
+}
+
+/**
+ * One cinema by id, without waiting for the slow sources: enough to open its
+ * page. Details can be missing. One that only they know is waited for.
+ */
+export async function cinemaSoon(id: string): Promise<Cinema | null> {
+  const at = parseCinemaId(id);
+  if (!at) return null;
+  return (await cinemasNear(at.lat, at.lon, 700)).find((c) => c.id === id) ?? cinemaById(id);
 }
 
 /** One cinema by id. Its own Wikidata page is the last try for a photo, when the area search missed it. */

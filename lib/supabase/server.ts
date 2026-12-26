@@ -14,6 +14,14 @@ export const getUser = cache(async (): Promise<{ id: string; email?: string } | 
   return claims ? { id: claims.sub, email: claims.email } : null;
 });
 
+/** The signed-in user's nickname, once per request: header, tabs and archive all print it. */
+export const myNickname = cache(async (): Promise<string | null> => {
+  const user = await getUser();
+  if (!user) return null;
+  const { data } = await (await createClient()).from('profiles').select('nickname').eq('id', user.id).maybeSingle();
+  return data?.nickname ?? null;
+});
+
 /**
  * Server-side Supabase client.
  * Use this in Server Components, Server Actions, and Route Handlers.

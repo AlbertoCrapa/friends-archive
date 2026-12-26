@@ -5,8 +5,16 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useBackCloses } from '@/hooks/useBackCloses';
 
-const Dialog = DialogPrimitive.Root;
+/** Radix's root, with the phone's back button wired to closing it. */
+function Dialog({ open: given, onOpenChange, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) {
+  const [own, setOwn] = React.useState(false);
+  const open = given ?? own;
+  const change = onOpenChange ?? setOwn;
+  useBackCloses(open, () => change(false));
+  return <DialogPrimitive.Root open={open} onOpenChange={change} {...props} />;
+}
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
@@ -35,7 +43,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-[50%] top-[50%] z-[calc(var(--z-modal)+1)] grid w-[calc(100%-1.5rem)] max-w-xl translate-x-[-50%] translate-y-[-50%] gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5 shadow-[var(--shadow-3)] duration-[var(--duration-standard)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:w-stretch max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 sm:p-6',
+        'fixed left-[50%] top-[50%] z-[calc(var(--z-modal)+1)] grid w-[calc(100%-1.5rem)] max-w-xl translate-x-[-50%] translate-y-[-50%] gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] [--control-surface:#3a3a40] p-5 shadow-[var(--shadow-3)] duration-[var(--duration-standard)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:w-stretch max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 sm:p-6',
         className
       )}
       {...props}
@@ -135,7 +143,7 @@ const DialogSheetContent = React.forwardRef<
           <DialogPrimitive.Content ref={ref} asChild forceMount {...props}>
             <motion.div
               className={cn(
-                'fixed z-[calc(var(--z-modal)+1)] flex flex-col overflow-hidden border border-white/[0.09] bg-[var(--color-surface-elevated)] shadow-[var(--shadow-3)]',
+                'fixed z-[calc(var(--z-modal)+1)] flex flex-col overflow-hidden border border-white/[0.09] bg-[var(--color-surface-elevated)] [--control-surface:#3a3a40] shadow-[var(--shadow-3)]',
                 // Phone: the bottom edge, never quite full height.
                 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[20px] border-b-0',
                 // Desk: a centred panel, capped so a long form scrolls inside

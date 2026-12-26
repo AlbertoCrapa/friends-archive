@@ -1,6 +1,6 @@
 // Run: npx tsx lib/cinemas.test.ts
 import assert from 'node:assert';
-import { nearestSame, photoFor, programmeFacts, sameName, type Film, type WikiPhoto } from './cinemas';
+import { firstAnswer, nearestSame, photoFor, programmeFacts, sameName, type Film, type WikiPhoto } from './cinemas';
 
 // Two chains on the same square stay two cinemas; one cinema written two ways stays one.
 assert.equal(sameName('UGC Odéon', 'MK2 Odéon'), false);
@@ -44,4 +44,17 @@ const facts = programmeFacts(
 assert.equal(facts.next?.title, 'Soon');
 assert.deepEqual([facts.shows, facts.screens, facts.formats], [2, 2, ['Dolby Atmos', 'Original language']]);
 assert.equal(programmeFacts([], '2026-12-26T16:00:00').next, null);
-console.log('cinemas ok');
+
+// A sleeping server does not hold the line, a failed one is skipped at once, and the winner stops the queue.
+const after = <T,>(ms: number, value: T) => () => new Promise<T>((r) => setTimeout(r, ms, value));
+(async () => {
+  let asked = 0;
+  const count = <T,>(t: () => Promise<T>) => () => (asked++, t());
+  const start = Date.now();
+  assert.equal(await firstAnswer([after(2000, 'asleep'), async () => null, async () => { throw new Error(); }, after(20, 'awake'), count(after(0, 'never'))], 50), 'awake');
+  assert.ok(Date.now() - start < 500);
+  await after(100, null)();
+  assert.equal(asked, 0);
+  assert.equal(await firstAnswer<string>([after(80, null), after(0, null)], 10), null);
+  console.log('cinemas ok');
+})();

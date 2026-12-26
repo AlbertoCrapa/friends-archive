@@ -5,8 +5,9 @@ import { InstallCard } from '@/components/features/install/InstallApp';
 import { OfflineBadge } from '@/components/features/groups/OfflineApp';
 import { Rail } from '@/components/features/home/Rail';
 import { NearbyCinemas } from '@/components/features/home/NearbyCinemas';
-import { Suspense } from 'react';
-import { comingSoon, inCinemasNow, newGames, newOnStreaming, trendingBooks, trendingSeries } from '@/lib/home';
+import { Suspense, type ComponentProps } from 'react';
+import { RailSkeleton } from '@/components/features/home/RailSkeleton';
+import { comingSoon, inCinemasNow, newGames, newOnStreaming, trendingBooks, trendingSeries, type RailWork } from '@/lib/home';
 import { HomeNews, HomeNewsSkeleton } from '@/components/features/news/HomeNews';
 import { PublicGroups } from '@/components/features/groups/PublicGroups';
 import { fetchAll } from '@/lib/supabase/fetchAll';
@@ -15,6 +16,16 @@ import { FollowedRail } from '@/components/features/home/FollowedRail';
 
 const emptyTypes = (): Record<MediaType, number> => ({ movie: 0, tv_series: 0, book: 0, video_game: 0 });
 
+type RailProps = Omit<ComponentProps<typeof Rail>, 'works'> & { works: Promise<RailWork[]> };
+const Filled = async ({ works, ...rest }: RailProps) => <Rail {...rest} works={await works} />;
+
+/** Each rail waits for its own provider: Open Library asleep is one shelf late, not a late Home. */
+const LiveRail = (props: RailProps) => (
+  <Suspense fallback={<RailSkeleton title={props.title} variant={props.variant} />}>
+    <Filled {...props} />
+  </Suspense>
+);
+
 export default async function DashboardPage() {
   const supabase = await createClient();
   const user = await getUser();
@@ -22,7 +33,7 @@ export default async function DashboardPage() {
   if (!user) return null;
   // Home rails need nothing from the user: start them now, alongside round one.
   // Each is one shared, 6 h-cached call for the whole app (lib/home.ts).
-  const railsPromise = Promise.all([inCinemasNow(), newOnStreaming(), newGames(), trendingBooks(), trendingSeries(), comingSoon()]);
+  const [cinema, streaming, games, books, series, soon] = [inCinemasNow(), newOnStreaming(), newGames(), trendingBooks(), trendingSeries(), comingSoon()];
 
   // TWO ROUNDS: what needs only the user, then what needs their group ids.
   const [{ data: memberships }, { data: subscription }, { data: pendingRows }] = await Promise.all([
@@ -75,6 +86,7 @@ export default async function DashboardPage() {
     return [{
       id: g.id,
       name: g.name,
+      description: g.description ?? null,
       visibility: g.visibility,
       isOwner: (m.role as GroupRole) === 'owner',
       itemCount: Object.values(typeCounts).reduce((a, b) => a + b, 0),
@@ -92,7 +104,6 @@ export default async function DashboardPage() {
     return g ? [{ id: g.id, name: g.name }] : [];
   });
 
-  const [cinema, streaming, games, books, series, soon] = await railsPromise;
   const railGroups = groups.map((g) => ({ id: g.id, name: g.name }));
   const rail = { groups: railGroups, userId: user.id };
 
@@ -101,7 +112,7 @@ export default async function DashboardPage() {
       {/* Offline here too: the installed app opens on this page. */}
       <OfflineBadge />
       <InstallCard />
-      <Rail title="In cinemas now" subtitle="Tap a film for showtimes near you" works={cinema} variant="feature" inCinemas {...rail} />
+      <LiveRail title="In cinemas now" subtitle="Tap a film for showtimes near you" works={cinema} variant="feature" inCinemas {...rail} />
       <HomeGroups groups={groups} pending={pendingGroups} atLimit={atLimit} />
       <Suspense fallback={null}>
         <HomeTonight groups={railGroups} />
@@ -110,16 +121,16 @@ export default async function DashboardPage() {
       <Suspense fallback={<HomeNewsSkeleton />}>
         <HomeNews />
       </Suspense>
-      <Rail title="New on streaming" subtitle="Released in the last months, streaming in Italy" works={streaming} {...rail} />
-      <Rail title="Coming to cinemas" subtitle="Release dates in Italy" works={soon} dated {...rail} />
+      <LiveRail title="New on streaming" subtitle="Released in the last months, streaming in Italy" works={streaming} {...rail} />
+      <LiveRail title="Coming to cinemas" subtitle="Release dates in Italy" works={soon} dated {...rail} />
       {/* Its own query + person lookups: never hold up the rest of Home. */}
       <Suspense fallback={null}>
         <FollowedRail {...rail} />
       </Suspense>
       <NearbyCinemas />
-      <Rail title="Top 10 series this week" works={series} variant="ranked" {...rail} />
-      <Rail title="New games" subtitle="Out in the last two months" works={games} variant="wide" {...rail} />
-      <Rail title="Books people are reading" works={books} variant="book" {...rail} />
+      <LiveRail title="Top 10 series this week" works={series} variant="ranked" {...rail} />
+      <LiveRail title="New games" subtitle="Out in the last two months" works={games} variant="wide" {...rail} />
+      <LiveRail title="Books people are reading" works={books} variant="book" {...rail} />
       {/* The anchor sits outside the Suspense, so /discover links find it at once. */}
       <div id="public-groups" className="scroll-mt-20">
         <Suspense fallback={null}>

@@ -1,14 +1,13 @@
 // GET /api/ratings?id=tmdb:movie:123 — IMDb / Rotten Tomatoes / Metacritic. Session required.
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getUser } from '@/lib/supabase/server';
 import { ratingsFor } from '@/lib/ratings';
 import { rateGuard } from '@/lib/rateGuard';
 
 const overBudget = rateGuard(40, 60_000);
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) return NextResponse.json({ ratings: [] }, { status: 401 });
   if (overBudget(user.id)) return NextResponse.json({ ratings: [] }, { status: 429 });
   const id = new URL(request.url).searchParams.get('id') ?? '';

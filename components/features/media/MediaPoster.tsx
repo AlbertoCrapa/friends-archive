@@ -50,6 +50,8 @@ const SIZES = {
 interface Props {
   /** Provider-hosted artwork URL. Anything non-conforming renders as the glyph. */
   src?: string | null;
+  /** The same artwork at a size the device already has: stands in until `src` is here. */
+  preview?: string | null;
   type: MediaType;
   size?: keyof typeof SIZES;
   /**
@@ -79,6 +81,7 @@ type Paint = 'pending' | 'instant' | 'faded';
 
 export function MediaPoster({
   src,
+  preview,
   type,
   size = 'sm',
   zoomOnHover = false,
@@ -86,6 +89,7 @@ export function MediaPoster({
   className,
 }: Props) {
   const url = safeImageUrl(src);
+  const small = safeImageUrl(preview);
   const [paint, setPaint] = useState<Paint>('pending');
   const [failed, setFailed] = useState(false);
   const Icon = TYPE_ICONS[type] ?? Clapperboard;
@@ -109,6 +113,10 @@ export function MediaPoster({
       <span className="absolute inset-0 grid place-items-center text-stone-600">
         <Icon className={icon} aria-hidden="true" />
       </span>
+      {small && small !== url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={small} alt="" referrerPolicy="no-referrer" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+      )}
       {url && !failed && (
         // Decorative: the title always sits next to the tile, so announcing the
         // artwork again would only duplicate it for screen readers.

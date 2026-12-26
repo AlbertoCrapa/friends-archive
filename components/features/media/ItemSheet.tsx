@@ -2,6 +2,7 @@
 
 import { CastRow } from './CastRow';
 import { RatingMark } from './RatingMark';
+import { PersonName } from '@/components/features/people/PersonName';
 import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 
 // ============================================================================
@@ -51,11 +52,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { GlideSelect } from '@/components/micro/GlideSelect';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { PeekRating, RATING_WORDS } from '@/components/micro/PeekRating';
 import { StatusMark } from '@/components/micro/StatusMark';
 import { WarmTooltip, WarmTooltipGroup } from '@/components/micro/WarmTooltip';
 import { useItemStory } from '@/hooks/useItemStory';
-import { useItemVerdicts, type Verdict } from '@/hooks/useItemVerdicts';
+import { knownOf, useItemVerdicts, type Verdict } from '@/hooks/useItemVerdicts';
 import {
   cn,
   formatMinutes,
@@ -131,6 +133,7 @@ export interface ItemSheetProps {
 
 export function ItemSheet(props: ItemSheetProps) {
   const { item, open, onOpenChange } = props;
+  useBackCloses(open && !!item, () => onOpenChange(false), item?.id);
   const reduced = useReducedMotion();
 
   // Phones get a sheet that is pulled up from the bottom edge and thrown back
@@ -247,6 +250,7 @@ function SheetBody({
   const { verdicts, statuses, ratings, loaded, ratingsEnabled, saveNote, saveRating } = useItemVerdicts({
     itemId: item.id,
     enabled: open,
+    known: knownOf(item, userId),
   });
 
   const TypeGlyph = TYPE_ICONS[item.type];
@@ -467,6 +471,7 @@ function SheetBody({
               >
                 <MediaPoster
                   src={bigPoster}
+                  preview={item.image_url}
                   type={item.type}
                   size="xl"
                   priority
@@ -494,17 +499,11 @@ function SheetBody({
                       {credits.map((person, index) => (
                         <span key={person.name}>
                           {index > 0 ? ', ' : ''}
-                          {person.url ? (
-                            <a
-                              href={person.url}
-                              {...(person.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                              className="text-stone-300 underline decoration-dotted underline-offset-2 hover:text-amber-400"
-                            >
-                              {person.name}
-                            </a>
-                          ) : (
-                            <span className="text-stone-300">{person.name}</span>
-                          )}
+                          <PersonName
+                            person={person}
+                            className="text-stone-300 underline decoration-dotted underline-offset-2 hover:text-amber-400"
+                            plainClassName="text-stone-300"
+                          />
                         </span>
                       ))}
                     </>
@@ -656,7 +655,7 @@ function SheetBody({
                     </span>
                   ) : null}
                 </h3>
-                {groupRating ? (
+                {loaded && groupRating ? (
                   <WarmTooltip
                     content={`${groupRating.count} ${groupRating.count === 1 ? 'friend has' : 'friends have'} rated it`}
                   >
@@ -1056,16 +1055,15 @@ function YourLine({
 }) {
   const [draft, setDraft] = useState(mine?.note ?? '');
   const [savingNote, setSavingNote] = useState(false);
-  const lastLoaded = useRef<string | null>(null);
+  const lastLoaded = useRef(mine?.note ?? '');
 
-  // The note arrives a moment after the sheet opens. Adopt it once — and never
-  // over something the viewer has started typing.
+  // The list's copy of the note is here at once, the live one a moment later.
+  // Adopt it, but never over something the viewer has started typing.
   useEffect(() => {
     const incoming = mine?.note ?? '';
-    if (lastLoaded.current === null && incoming) {
-      lastLoaded.current = incoming;
-      setDraft(incoming);
-    }
+    const before = lastLoaded.current;
+    lastLoaded.current = incoming;
+    setDraft((typed) => (typed === before ? incoming : typed));
   }, [mine?.note]);
 
   const dirty = (mine?.note ?? '') !== draft.trim();

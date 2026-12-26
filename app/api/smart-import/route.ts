@@ -6,7 +6,7 @@
 // and by the guard here. Nothing is written: the member reviews the rows first.
 
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getUser } from '@/lib/supabase/server';
 import { readImportChunk } from '@/lib/providers/gemini';
 import { rateGuard } from '@/lib/rateGuard';
 import { LINES_PER_CHUNK, MAX_CHUNK_CHARS, MAX_LINE_CHARS, sanitizeAiRows } from '@/lib/smartImport';
@@ -15,8 +15,7 @@ import { LINES_PER_CHUNK, MAX_CHUNK_CHARS, MAX_LINE_CHARS, sanitizeAiRows } from
 const overBudget = rateGuard(10, 60_000);
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) return NextResponse.json({ rows: null }, { status: 401 });
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ rows: null, error: 'ai-off' }, { status: 503 });
   if (overBudget(user.id)) return NextResponse.json({ rows: null, error: 'busy' }, { status: 429 });

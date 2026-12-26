@@ -35,7 +35,7 @@
 // ============================================================================
 
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getUser } from '@/lib/supabase/server';
 import { getExternalStory } from '@/lib/providers';
 import { rateGuard } from '@/lib/rateGuard';
 
@@ -43,10 +43,7 @@ import { rateGuard } from '@/lib/rateGuard';
 const overBudget = rateGuard(40, 60_000);
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ story: null }, { status: 401 });
   }

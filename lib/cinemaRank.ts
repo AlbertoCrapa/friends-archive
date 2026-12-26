@@ -25,7 +25,8 @@ export function importance(c: Cinema): number {
 
 // A cinema's id is its position, and the source that gives the position can
 // change with the area searched: the same place comes back some metres away.
-const samePlace = (a: Cinema, b: Cinema) =>
+type Spot = Pick<Cinema, 'lat' | 'lon'>;
+export const samePlace = (a: Spot, b: Spot) =>
   Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111_320 < 60;
 
 /** Give a cinema you saved the id you saved it with, so it is recognised, and can be removed, everywhere. */

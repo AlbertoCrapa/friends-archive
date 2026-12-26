@@ -1,7 +1,8 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient, getUser } from '@/lib/supabase/server';
-import { getPerson } from '@/lib/people';
+import { getPerson, type Person } from '@/lib/people';
 import { PersonWorks } from '@/components/features/people/PersonWorks';
 import { Rail } from '@/components/features/home/Rail';
 import { FollowButton } from '@/components/features/people/FollowButton';
@@ -17,33 +18,54 @@ const age = (born: string, died: string | null) => {
   return end.getFullYear() - b.getFullYear() - (end < new Date(end.getFullYear(), b.getMonth(), b.getDate()) ? 1 : 0);
 };
 
-export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
-  const person = await getPerson(Number((await params).id));
-  if (!person) notFound();
+type Db = Awaited<ReturnType<typeof createClient>>;
 
+/** Their work that is already in your groups. */
+async function InYourGroups({ supabase, person, groups }: { supabase: Db; person: Person; groups: { id: string; name: string }[] }) {
+  const ids = [...new Set([...person.acting, ...person.crew].map((c) => c.external_id))].slice(0, 300);
+  if (groups.length === 0 || ids.length === 0) return null;
+  const { data: owned } = await supabase
+    .from('media_items')
+    .select('id, title, group_id, external_id')
+    .in('group_id', groups.map((g) => g.id))
+    .in('external_id', ids);
+  if (!owned?.length) return null;
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold tracking-tight text-stone-100">In your groups</h2>
+      <ul className="flex flex-wrap gap-2">
+        {owned.map((o) => (
+          <li key={o.id}>
+            <Link
+              href={`/groups/${o.group_id}?item=${o.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-stone-700 px-3.5 text-sm text-stone-200 hover:border-stone-500"
+            >
+              {o.title} <span className="text-stone-500">· {groupName.get(o.group_id)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
   const user = await getUser();
   // The layout redirects signed-out visitors; pages render alongside it.
   if (!user) return null;
   const supabase = await createClient();
-  const [{ data: memberships }, { data: fav }] = await Promise.all([
+  const [person, { data: memberships }, { data: fav }] = await Promise.all([
+    getPerson(id),
     supabase.from('group_members').select('groups (id, name)').eq('user_id', user.id),
     // Errors (table not created yet) read as "not following".
-    supabase.from('favourite_people').select('person_id').eq('user_id', user.id).eq('person_id', person.id).maybeSingle(),
+    supabase.from('favourite_people').select('person_id').eq('user_id', user.id).eq('person_id', id).maybeSingle(),
   ]);
+  if (!person) notFound();
   const groups = (memberships ?? [])
     .map((m) => m.groups as unknown as { id: string; name: string } | null)
     .filter((g): g is { id: string; name: string } => !!g);
-
-  // Their work that is already in your groups.
-  const ids = [...new Set([...person.acting, ...person.crew].map((c) => c.external_id))].slice(0, 300);
-  const { data: owned } = groups.length && ids.length
-    ? await supabase
-        .from('media_items')
-        .select('id, title, group_id, external_id')
-        .in('group_id', groups.map((g) => g.id))
-        .in('external_id', ids)
-    : { data: [] as Array<{ id: string; title: string; group_id: string; external_id: string }> };
-  const groupName = new Map(groups.map((g) => [g.id, g.name]));
 
   return (
     <article className="space-y-10">
@@ -64,6 +86,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <img
               src={person.photo}
               alt={person.name}
+              // The small one you pressed to get here is on the device already.
+              style={{ backgroundImage: `url(${person.photo.replace('/h632/', '/w185/')})`, backgroundSize: 'cover' }}
               className="h-36 w-28 shrink-0 rounded-[var(--radius-lg,14px)] border border-white/10 object-cover shadow-2xl sm:h-52 sm:w-40"
             />
           )}
@@ -103,23 +127,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </details>
       )}
 
-      {owned && owned.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold tracking-tight text-stone-100">In your groups</h2>
-          <ul className="flex flex-wrap gap-2">
-            {owned.map((o) => (
-              <li key={o.id}>
-                <Link
-                  href={`/groups/${o.group_id}?item=${o.id}`}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-stone-700 px-3.5 text-sm text-stone-200 hover:border-stone-500"
-                >
-                  {o.title} <span className="text-stone-500">· {groupName.get(o.group_id)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Suspense fallback={null}>
+        <InYourGroups supabase={supabase} person={person} groups={groups} />
+      </Suspense>
 
       <Rail title="Known for" works={person.knownFor} variant="wide" groups={groups} userId={user.id} />
       <PersonWorks acting={person.acting} crew={person.crew} groups={groups} userId={user.id} />

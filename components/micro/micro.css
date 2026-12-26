@@ -326,7 +326,8 @@
    squashes onto the slot it lands on, and it can be grabbed and flicked. */
 
 .mi-seg {
-  --rs-track: #27272a;
+  /* A raised panel is this very grey, so it sets a lighter one (ui/dialog.tsx). */
+  --rs-track: var(--control-surface, #27272a);
   --rs-thumb: #fafafa;
   --rs-ink: #fafafa;
   --rs-ink-active: #18181b;
@@ -567,7 +568,7 @@
    remembering where you left it. */
 
 .mi-select {
-  --gs-surface: #27272a;
+  --gs-surface: var(--control-surface, #27272a);
   --gs-highlight: #3f3f46;
   --gs-text: #f5f5f5;
   --gs-radius: 10px;

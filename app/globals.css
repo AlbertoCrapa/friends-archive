@@ -343,6 +343,88 @@ body::before {
     bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   }
 }
+/* Below `sm` the disc itself sits above the tab bar, so the dock goes up with it. */
+@media (max-width: 639px) {
+  .mi-toast-dock {
+    bottom: calc(8.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/*
+ * "What do we watch tonight?": a strip of night sky where the moon is the
+ * projector. It hangs at the far end and throws its beam towards the question,
+ * catching only the word "tonight?". Light and stars live in the space after
+ * the label (`left`), never behind it, so the words always sit on plain dark.
+ * All paint, no layout: the button keeps the height of any other.
+ */
+.tonight-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(100deg, #14264d 0%, #141a3a 55%, #1d1b3f 100%);
+  transition: filter var(--duration-standard) var(--ease-standard), scale var(--duration-fast) var(--ease-standard);
+}
+.tonight-cta:hover {
+  filter: brightness(1.15);
+}
+.tonight-cta:active {
+  scale: 0.98;
+}
+.tonight-cta b {
+  font-weight: inherit;
+  color: #ffe4a3;
+}
+.tonight-cta svg {
+  position: absolute;
+  top: calc(50% - 10px);
+  right: 16px;
+  width: 20px;
+  height: 20px;
+  color: #ffe4a3;
+  fill: currentColor;
+  filter: drop-shadow(0 0 6px rgba(255, 228, 163, 0.75));
+}
+.tonight-cta::before,
+.tonight-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 196px;
+  z-index: -1;
+  pointer-events: none;
+}
+.tonight-cta::before {
+  /* Taller than the button, so the sway never shows the box's own edge. */
+  inset: -12px 28px -12px 196px;
+  background: conic-gradient(from 254deg at 100% 50%, transparent, rgba(255, 228, 163, 0.6) 7deg 25deg, transparent 32deg);
+  mask-image: linear-gradient(270deg, #000, rgba(0, 0, 0, 0.3) 65%, transparent);
+  transform-origin: 100% 50%;
+  animation: tonight-beam 7s ease-in-out infinite alternate;
+}
+.tonight-cta::after {
+  background:
+    radial-gradient(circle at 8% 24%, #fff 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 34% 86%, #c4e1ff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 56% 16%, #ffe4a3 0 1.2px, transparent 2px),
+    radial-gradient(circle at 70% 82%, #fff 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 94% 20%, #c4e1ff 0 1px, transparent 1.7px);
+  animation: tonight-stars 3.2s ease-in-out infinite alternate;
+}
+/* The sheet that button opens: the same night and the same moonlight, faint. */
+.tonight-sheet {
+  --control-surface: rgb(255 255 255 / 0.1);
+  background:
+    radial-gradient(80% 45% at 100% 0%, rgba(255, 228, 163, 0.07), transparent 70%),
+    linear-gradient(165deg, #1c233b 0%, #1b1c29 45%, #1b1a26 100%);
+}
+@keyframes tonight-beam {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+@keyframes tonight-stars {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
 
 /*
  * One size for the top of every page.

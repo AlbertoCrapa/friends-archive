@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient, getUser } from '@/lib/supabase/server';
+import { createClient, getUser, myNickname } from '@/lib/supabase/server';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,7 +13,7 @@ import { JoinRequestsBell } from '@/components/features/groups/JoinRequestsBell'
 import { Wordmark } from '@/components/layout/Wordmark';
 import { HideOnScrollHeader } from '@/components/layout/HideOnScrollHeader';
 import { SignOutMenuItem } from '@/components/layout/SignOutMenuItem';
-import { requireAdmin } from '@/lib/admin';
+import { claimsAdmin } from '@/lib/admin';
 import { Gauge, User } from 'lucide-react';
 import type { PendingJoinRequest, AcceptedJoinRequest, ActivityNotification } from '@/types';
 
@@ -49,12 +49,13 @@ export async function Header() {
 
     // All at once: none of these needs another's answer, and in a row they
     // were four round trips between opening the app and seeing the header.
-    const [admin, { data: profile }, { data: requestRows }, { data: acceptedRows }, { data: activityRows }] =
+    const [admin, mine, { data: requestRows }, { data: acceptedRows }, { data: activityRows }] =
       await Promise.all([
         // The only way into /admin from inside the app. Everyone else's menu
-        // has no idea the page exists, and the page itself 404s for them.
-        requireAdmin(),
-        supabase.from('profiles').select('nickname').eq('id', user.id).single(),
+        // has no idea the page exists, and the page itself 404s for them. Only
+        // a link: the page asks Auth for real before it shows anything.
+        claimsAdmin(),
+        myNickname(),
         // Owner notifications: pending access requests for groups this user owns
         supabase
           .from('group_join_requests')
@@ -79,8 +80,8 @@ export async function Header() {
           .order('created_at', { ascending: false })
           .limit(ACTIVITY_LIMIT),
       ]);
-    isAdmin = admin !== null;
-    nickname = profile?.nickname ?? null;
+    isAdmin = admin;
+    nickname = mine;
 
     pendingRequests = (requestRows ?? []).map((row) => {
       const groupRel = row.groups as unknown as { name: string };

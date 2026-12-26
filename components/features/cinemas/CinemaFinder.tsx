@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LocateFixed, MapPin, Search } from 'lucide-react';
 import type { Map as MapboxMap, Marker } from 'mapbox-gl';
@@ -13,6 +14,7 @@ import { mainCinemas, withSavedIds } from '@/lib/cinemaRank';
 import { favouriteCinemas } from '@/lib/favouriteCinemas';
 import { isOffline, useOffline } from '@/lib/offline';
 import { createClient } from '@/lib/supabase/client';
+import { cinemaPin } from './cinemaPin';
 import { CinemaPhoto } from './CinemaPhoto';
 import { FavouriteCinemaButton } from './FavouriteCinemaButton';
 
@@ -29,6 +31,7 @@ type Status = 'idle' | 'locating' | 'loading' | 'done' | 'denied' | 'error';
 const km = (m?: number) => (m == null ? '' : m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
 
 export function CinemaFinder() {
+  const router = useRouter();
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<MapboxMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -137,15 +140,11 @@ export function CinemaFinder() {
     markers.current.forEach((mk) => mk.remove());
     import('mapbox-gl').then(({ default: mapboxgl }) => {
       markers.current = shown.map((c) => {
-        const el = document.createElement('a');
-        el.href = `/cinemas/${c.id}`;
-        el.className = favourites.has(c.id) ? 'cinema-pin cinema-pin-favourite' : 'cinema-pin';
-        el.setAttribute('aria-label', c.name);
-        el.title = c.name;
+        const el = cinemaPin(c, favourites.has(c.id), router.push);
         return new mapboxgl.Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(map.current!);
       });
     });
-  }, [shown, favourites, mapReady]);
+  }, [shown, favourites, mapReady, router]);
 
   function locate() {
     if (!navigator.geolocation) return setStatus('denied');

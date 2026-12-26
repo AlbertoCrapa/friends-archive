@@ -12,7 +12,9 @@
 // whole point of opening an item in a shared archive.
 //
 // So the sheet pays two small queries, for ONE item, when it opens: who is
-// where, and who said what. Nothing is polled and nothing is prefetched.
+// where, and who said what. Nothing is polled and nothing is prefetched. Until
+// they answer it shows what the list brought (who finished it and their notes,
+// your stars), or, opened before, what it last looked like.
 //
 // THE RATING IS NOT PART OF THE COMPLETION. It lives on the member's status row
 // (docs/migrations/2026-12-26_personal_rating.sql), which survives every change
@@ -24,7 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { writeOrQueue, writeRating } from '@/lib/offline';
-import type { ItemStatus } from '@/types';
+import type { ItemStatus, MediaItemWithDetails } from '@/types';
 
 export interface Verdict {
   userId: string;
@@ -73,24 +75,69 @@ export interface Rated {
   rating: number | null;
 }
 
+interface Room {
+  verdicts: Verdict[];
+  statuses: Record<string, ItemStatus>;
+  /** user_id -> 1–5. Members who have not rated are simply not in it. */
+  ratings: Record<string, number>;
+}
+
+/** What each item's sheet last looked like. This session only, and always re-read. */
+const lastSeen = new Map<string, Room>();
+
+export interface Known {
+  userId: string;
+  verdicts: Verdict[];
+  rating: number | null;
+}
+
+/** What an archive row already says about where the group stands. */
+export const knownOf = (item: MediaItemWithDetails, userId: string): Known => ({
+  userId,
+  rating: item.rating ?? null,
+  verdicts: (item.consumption_records ?? []).map((record) => ({
+    userId: record.user_id,
+    nickname: record.profile?.nickname ?? null,
+    consumedAt: record.consumed_at,
+    note: record.note,
+  })),
+});
+
+/** The room before the database answers. Your own stars are the row's: it hears of every change. */
+export function firstLook(before: Room | undefined, known: Known | undefined): Room {
+  const ratings = { ...before?.ratings };
+  if (known) {
+    if (known.rating) ratings[known.userId] = known.rating;
+    else delete ratings[known.userId];
+  }
+  return { verdicts: before?.verdicts ?? known?.verdicts ?? [], statuses: before?.statuses ?? {}, ratings };
+}
+
 export function useItemVerdicts({
   itemId,
   enabled,
+  known,
 }: {
   itemId: string | null;
   enabled: boolean;
+  known?: Known;
 }) {
-  const [verdicts, setVerdicts] = useState<Verdict[]>([]);
-  const [statuses, setStatuses] = useState<Record<string, ItemStatus>>({});
-  /** user_id -> 1–5. Members who have not rated are simply not in it. */
-  const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [first] = useState(() => firstLook(itemId ? lastSeen.get(itemId) : undefined, known));
+  const [verdicts, setVerdicts] = useState(first.verdicts);
+  const [statuses, setStatuses] = useState(first.statuses);
+  const [ratings, setRatings] = useState(first.ratings);
+  const latestKnown = useRef(known);
+  useEffect(() => {
+    latestKnown.current = known;
+  });
   /** Counts the viewer's own ratings, so an older answer never replaces a newer press. */
   const edits = useRef(0);
   /** Rating writes run one after another: the last star pressed is the one that stays. */
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [ratingsEnabled, setRatingsEnabled] = useState(ratingColumn === true);
+  const [loaded, setLoaded] = useState(() => !!itemId && lastSeen.has(itemId));
+  // Stars from the row prove the column is there: no need to wait for the probe.
+  const [ratingsEnabled, setRatingsEnabled] = useState(ratingColumn === true || !!known?.rating);
 
   const load = useCallback(async () => {
     if (!itemId) return;
@@ -108,7 +155,7 @@ export function useItemVerdicts({
       }
       // 42703: there is no rating column. Anything else (a dropped connection) is
       // about this one read, and must not take the stars away for the session.
-      if (first.error.code !== '42703') return [];
+      if (first.error.code !== '42703') return null;
       ratingColumn = false;
       return ((await read('user_id, status')).data ?? []) as unknown as StatusRow[];
     };
@@ -121,31 +168,36 @@ export function useItemVerdicts({
         .eq('media_item_id', itemId),
       readStatuses(),
     ]);
-    const rows = (records.data ?? []) as unknown as Row[];
-
-    setVerdicts(
-      rows.map((row) => ({
-        userId: row.user_id,
-        nickname: nicknameOf(row.profiles),
-        consumedAt: row.consumed_at,
-        note: row.note,
-      })),
-    );
-    setStatuses(Object.fromEntries(statusRows.map((row) => [row.user_id, row.status])));
-    if (edits.current === editsBefore) {
-      setRatings(
-        Object.fromEntries(statusRows.flatMap((row) => (row.rating ? [[row.user_id, row.rating]] : []))),
-      );
+    // No answer: what is on screen already is better than an empty room.
+    if (records.data && statusRows) {
+      const room: Room = {
+        verdicts: (records.data as unknown as Row[]).map((row) => ({
+          userId: row.user_id,
+          nickname: nicknameOf(row.profiles),
+          consumedAt: row.consumed_at,
+          note: row.note,
+        })),
+        statuses: Object.fromEntries(statusRows.map((row) => [row.user_id, row.status])),
+        ratings: Object.fromEntries(statusRows.flatMap((row) => (row.rating ? [[row.user_id, row.rating]] : []))),
+      };
+      lastSeen.set(itemId, room);
+      setVerdicts(room.verdicts);
+      setStatuses(room.statuses);
+      if (edits.current === editsBefore) setRatings(room.ratings);
     }
-    setRatingsEnabled(ratingColumn === true);
+    setRatingsEnabled((on) => ratingColumn ?? on);
     setLoading(false);
     setLoaded(true);
   }, [itemId]);
 
   useEffect(() => {
     if (!enabled || !itemId) return;
-    setLoaded(false);
-    setRatings({});
+    const before = lastSeen.get(itemId);
+    const room = firstLook(before, latestKnown.current);
+    setVerdicts(room.verdicts);
+    setStatuses(room.statuses);
+    setRatings(room.ratings);
+    setLoaded(!!before);
     void load();
   }, [enabled, itemId, load]);
 

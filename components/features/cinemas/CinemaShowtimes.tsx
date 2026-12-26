@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Clapperboard, Heart, Map as MapIcon, MapPin } from 'lucide-react';
 import type { Map as MapboxMap } from 'mapbox-gl';
@@ -20,6 +21,7 @@ import { mainCinemas, withFavourites } from '@/lib/cinemaRank';
 import { favouriteCinemas } from '@/lib/favouriteCinemas';
 import { useOffline } from '@/lib/offline';
 import { createClient } from '@/lib/supabase/client';
+import { cinemaPin } from './cinemaPin';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -44,6 +46,7 @@ export function cachedCinemas(): Cinema[] {
  * billed Mapbox load, so hiding only hides it and a new day only moves pins.
  */
 function MiniMap({ cinemas, favourites, visible }: { cinemas: Cinema[]; favourites: ReadonlySet<string>; visible: boolean }) {
+  const router = useRouter();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapboxMap | null>(null);
   const lib = useRef<typeof import('mapbox-gl').default | null>(null);
@@ -75,11 +78,7 @@ function MiniMap({ cinemas, favourites, visible }: { cinemas: Cinema[]; favourit
     markers.current.forEach((mk) => mk.remove());
     const bounds = new mapboxgl.LngLatBounds();
     markers.current = cinemas.map((c) => {
-      const a = document.createElement('a');
-      a.href = `/cinemas/${c.id}`;
-      a.className = favourites.has(c.id) ? 'cinema-pin cinema-pin-favourite' : 'cinema-pin';
-      a.title = c.name;
-      a.setAttribute('aria-label', c.name);
+      const a = cinemaPin(c, favourites.has(c.id), router.push);
       bounds.extend([c.lon, c.lat]);
       return new mapboxgl.Marker({ element: a }).setLngLat([c.lon, c.lat]).addTo(m);
     });

@@ -108,13 +108,6 @@ export function GroupMediaSection({
    * archive, which is the thing a group actually wants to send each other.
    */
   const [openId, setOpenId] = useState<string | null>(null);
-  /**
-   * True while the entry the browser is standing on is the one THIS component
-   * pushed for an open sheet. It is what lets the back button mean "close the
-   * sheet" without ever meaning "leave the archive" by mistake — see
-   * `openItem` and the popstate listener below.
-   */
-  const sheetEntry = useRef(false);
   /** The deep link is read once, on the first mount, and never again. */
   const deepLinked = useRef(false);
   /**
@@ -213,52 +206,14 @@ export function GroupMediaSection({
   );
 
   /**
-   * Open or close a sheet, and leave the address bar saying which.
-   *
-   * Opening PUSHES a history entry rather than rewriting the current one. On a
-   * phone the sheet is a full screen with a back gesture pointed straight at
-   * it, and a sheet that is not in the history answers that gesture by leaving
-   * the archive altogether — you lose the page, the filters and your place in
-   * the list to close one card. With the entry pushed, back means what it
-   * looks like it means, and closing the sheet by hand steps off the same
-   * entry so the two ways out leave the history identical.
-   */
-  function openItem(nextId: string | null) {
-    if (nextId) {
-      // Already standing on a sheet entry (one sheet opening another) —
-      // rewrite it rather than stack a second one, so one back is always
-      // "out of the sheet", never "back to the previous sheet".
-      syncUrl(activeType, currentPage, view, nextId, sheetEntry.current ? 'replace' : 'push');
-      sheetEntry.current = true;
-      setOpenId(nextId);
-      return;
-    }
-
-    setOpenId(null);
-    if (sheetEntry.current) {
-      // Stepping off our own entry restores the URL the archive had before the
-      // sheet opened, and popstate below keeps the state in step.
-      sheetEntry.current = false;
-      window.history.back();
-    } else {
-      syncUrl(activeType, currentPage, view, null);
-    }
-  }
-
-  /**
-   * The back button, and the forward button with it.
-   *
-   * The URL is the truth here, not a flag: going back off a sheet entry lands
-   * on an address with no `item`, going forward puts it back, and both read
-   * the same way. Nothing else in this component navigates, so a popstate that
-   * is not ours is one that is leaving the page entirely — by then this is
-   * unmounting and the listener is gone.
+   * Opening and closing a sheet, the address and the back button are all
+   * hooks/useBackCloses.ts. What is left is the forward button landing on
+   * `?item=` with nothing open.
    */
   useEffect(() => {
     const onPop = () => {
       const id = new URLSearchParams(window.location.search).get('item');
-      sheetEntry.current = !!id;
-      setOpenId(id);
+      if (id) setOpenId(id);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -292,7 +247,7 @@ export function GroupMediaSection({
     if (index === -1) {
       // The link points at something this archive no longer has (deleted, or
       // a different group) — drop the parameter rather than leaving a dead one.
-      syncUrl(activeType, page, view, null);
+      syncUrl(activeType, page, view);
       return;
     }
     setActiveType('all');
@@ -306,11 +261,9 @@ export function GroupMediaSection({
     setPage(nextPage);
     setOpenId(requested);
     // A link opened cold arrives as ONE entry with the sheet already on it, so
-    // back would leave the site. Split it in two: the archive as it will look
-    // once the sheet is gone, then the sheet pushed on top of it.
-    syncUrl('all', nextPage, nextView, null);
-    syncUrl('all', nextPage, nextView, requested, 'push');
-    sheetEntry.current = true;
+    // back would leave the site. Make it the archive as it will look once the
+    // sheet is gone; the sheet then stands on an entry of its own.
+    syncUrl('all', nextPage, nextView);
   }
 
   /**
@@ -589,8 +542,6 @@ export function GroupMediaSection({
     type: TypeFilter,
     nextPage: number,
     nextView: ArchiveView = view,
-    nextItem: string | null = openId,
-    mode: 'replace' | 'push' = 'replace',
   ) {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -600,15 +551,13 @@ export function GroupMediaSection({
     else params.set('page', String(nextPage));
     if (nextView === 'list') params.delete('view');
     else params.set('view', nextView);
-    if (nextItem) params.set('item', nextItem);
-    else params.delete('item');
+    if (!openId) params.delete('item');
     const query = params.toString();
     const url = query ? `${window.location.pathname}?${query}` : window.location.pathname;
     // The existing state is carried across rather than replaced with a bare
     // object: the App Router keeps its own routing data in there, and a
     // filter change has no business throwing it away.
-    if (mode === 'push') window.history.pushState(window.history.state, '', url);
-    else window.history.replaceState(window.history.state, '', url);
+    window.history.replaceState(window.history.state, '', url);
   }
 
   const hasActiveFilter = Boolean(
@@ -644,11 +593,13 @@ export function GroupMediaSection({
 
       {isMember && !selecting && tonightItems.length > 0 ? (
         <>
-          <Button variant="secondary" className="mb-3 h-11 w-full gap-2 sm:h-9 sm:w-auto" onClick={() => setTonight(true)}>
-            <Moon className="h-4 w-4" aria-hidden /> What do we watch tonight?
+          <Button variant="secondary" className="tonight-cta mb-3 h-11 w-full justify-start px-4 sm:w-auto sm:pr-36" onClick={() => setTonight(true)}>
+            {/* One child, so the button's flex gap cannot split the sentence. */}
+            <span>What do we watch <b>tonight?</b></span>
+            <Moon aria-hidden />
           </Button>
           <Dialog open={tonight} onOpenChange={setTonight}>
-            <DialogSheetContent open={tonight} onDismiss={() => setTonight(false)} aria-describedby={undefined} className="md:w-[min(52rem,calc(100vw-4rem))]">
+            <DialogSheetContent open={tonight} onDismiss={() => setTonight(false)} aria-describedby={undefined} className="tonight-sheet md:w-[min(52rem,calc(100vw-4rem))]">
               <DialogSheetHeader>
                 <DialogTitle>What to watch tonight</DialogTitle>
                 <p className="mt-1 text-[13px] text-stone-400">Suggestions from this list that none of you has seen yet</p>
@@ -774,7 +725,7 @@ export function GroupMediaSection({
             onDeleted={handleDeletedItem}
             onRestored={handleRestoredItem}
             openId={openId}
-            onOpenId={openItem}
+            onOpenId={setOpenId}
             onUpdated={handleUpdatedItem}
             selecting={selecting}
             selectedIds={selectedIds}
@@ -799,7 +750,7 @@ export function GroupMediaSection({
             onDeleted={handleDeletedItem}
             onRestored={handleRestoredItem}
             openId={openId}
-            onOpenId={openItem}
+            onOpenId={setOpenId}
             onUpdated={handleUpdatedItem}
             selecting={selecting}
             selectedIds={selectedIds}

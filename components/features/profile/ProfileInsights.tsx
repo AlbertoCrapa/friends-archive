@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PeekLink } from '@/components/ui/peek-link';
 import { Heart, Star } from 'lucide-react';
 import { CinemaPhoto } from '@/components/features/cinemas/CinemaPhoto';
 import { FavouriteCinemaButton } from '@/components/features/cinemas/FavouriteCinemaButton';
@@ -176,7 +177,7 @@ export function ProfileInsights({ isOwnProfile, nickname, stats, cinemas, follow
               const cls = 'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-stone-700 px-3 text-[13px] text-stone-200';
               return (
                 <li key={`${i}-${t.name}`}>
-                  {t.url?.startsWith('/people/') ? <Link href={t.url} className={`${cls} hover:border-stone-500`}>{chip}</Link> : <span className={cls}>{chip}</span>}
+                  {t.url?.startsWith('/people/') ? <PeekLink href={t.url} peek={{ title: t.name }} className={`${cls} hover:border-stone-500`}>{chip}</PeekLink> : <span className={cls}>{chip}</span>}
                 </li>
               );
             })}
@@ -189,7 +190,7 @@ export function ProfileInsights({ isOwnProfile, nickname, stats, cinemas, follow
           <ul className={SCROLLER}>
             {following.map((p) => (
               <li key={p.person_id} className="w-20 shrink-0">
-                <Link href={`/people/${p.person_id}`} className="group block space-y-1.5 text-center">
+                <PeekLink href={`/people/${p.person_id}`} peek={{ title: p.name, image: p.photo }} className="group block space-y-1.5 text-center">
                   <span className="mx-auto grid h-16 w-16 place-items-center overflow-hidden rounded-full border border-white/10 bg-stone-800 text-lg text-stone-300">
                     {p.photo ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -199,7 +200,7 @@ export function ProfileInsights({ isOwnProfile, nickname, stats, cinemas, follow
                     )}
                   </span>
                   <span className="line-clamp-2 text-xs text-stone-300 group-hover:text-stone-50">{p.name}</span>
-                </Link>
+                </PeekLink>
               </li>
             ))}
           </ul>

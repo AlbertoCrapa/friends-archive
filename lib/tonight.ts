@@ -2,6 +2,7 @@
 // Films and series only. No AI, no table of its own: order and exclusion.
 
 import type { ItemStory, MediaItemWithDetails } from '@/types';
+import { parseTags } from '@/lib/utils';
 
 export interface TonightItem {
   id: string;
@@ -13,6 +14,8 @@ export interface TonightItem {
   created_at: string;
   /** A film's runtime, when the archive has it. */
   minutes: number | null;
+  /** Labels from GENRES. Null when the title carries no tag at all. */
+  genres: string[] | null;
   /** Members this is no use to: finished it, or not interested. */
   out: string[];
 }
@@ -31,6 +34,41 @@ export const SERVICES: { label: string; match: RegExp }[] = [
   { label: 'NOW', match: /^now\b/i },
   { label: 'Paramount+', match: /^paramount/i },
 ];
+
+/**
+ * Genres to pick from. TMDB files films and series under different names ("Thriller"
+ * is only for films, a series is "Crime" or "Mystery"), so each one gathers its cousins.
+ */
+export const GENRES: { label: string; match: RegExp }[] = [
+  { label: 'Comedy', match: /comedy/i },
+  { label: 'Thriller & crime', match: /thriller|crime|mystery/i },
+  { label: 'Action', match: /action|adventure|western/i },
+  { label: 'Sci-fi & fantasy', match: /sci-?fi|science fiction|fantasy/i },
+  { label: 'Horror', match: /horror/i },
+  { label: 'Romance', match: /roman(ce|tic)/i },
+  { label: 'Drama', match: /drama/i },
+  { label: 'Animation', match: /animat|anime/i },
+  { label: 'Documentary', match: /documentar/i },
+  { label: 'Family', match: /family|kids/i },
+  { label: 'History & war', match: /histor|\bwar\b/i },
+];
+
+export function genresOf(tags: string | null | undefined): string[] | null {
+  const own = parseTags(tags);
+  return own.length ? GENRES.filter((g) => own.some((t) => g.match.test(t))).map((g) => g.label) : null;
+}
+
+/**
+ * What people feel like. Two genres narrow, as tags do in the archive: Comedy
+ * and Romance is a romantic comedy. `untagged` were passed over for having no genre.
+ */
+export function inMood(items: TonightItem[], kind: string, genres: string[]): { fits: TonightItem[]; untagged: number } {
+  const ofKind = items.filter((i) => !kind || i.type === kind);
+  return {
+    fits: ofKind.filter((i) => genres.every((g) => i.genres?.includes(g))),
+    untagged: genres.length ? ofKind.filter((i) => !i.genres).length : 0,
+  };
+}
 
 /** Services that include the title. "… Amazon Channel" is a separate subscription, so it is not one. */
 export function streamsOn(story: ItemStory | null | undefined): string[] {
@@ -105,6 +143,7 @@ export function fromArchive(items: MediaItemWithDetails[], notInterested: Record
       added_by: item.added_by,
       created_at: item.created_at,
       minutes: (item.metadata as { duration_minutes?: number } | null)?.duration_minutes ?? null,
+      genres: genresOf(item.genre),
       out: mine ? [...others, viewer] : others,
     }];
   });

@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Check, Film, Shuffle, Tv } from 'lucide-react';
 import { GlideSelect } from '@/components/micro/GlideSelect';
+import { RubberSegment } from '@/components/micro/RubberSegment';
 import { Button } from '@/components/ui/button';
 import { getStory } from '@/hooks/useItemStory';
-import { CHECKED, pick, pool, rotate, SERVICES, SHOWN, streamsOn, type TonightItem } from '@/lib/tonight';
+import { CHECKED, GENRES, inMood, pick, pool, rotate, SERVICES, SHOWN, streamsOn, type TonightItem } from '@/lib/tonight';
 import { formatMinutes, formatRelativeDate, safeImageUrl } from '@/lib/utils';
 import type { ItemStory } from '@/types';
 
@@ -20,11 +21,15 @@ export interface TonightProps {
 
 const SERVICE_OPTIONS = [{ value: '', label: 'Any' }, ...SERVICES.map((s) => ({ value: s.label, label: s.label }))];
 
+const KINDS = [{ value: '', label: 'Any' }, { value: 'movie', label: 'Movies' }, { value: 'tv_series', label: 'Series' }];
+
 /** A swipeable row on a phone, five across where there is room. */
 const ROW = '-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden';
 
-/** Who is here, how long, on what: five titles from the group's own list. */
+/** What you feel like, who is here, how long, on what: five titles from the group's own list. */
 export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) {
+  const [kind, setKind] = useState('');
+  const [genres, setGenres] = useState<string[]>([]);
   const [away, setAway] = useState<string[]>([]);
   const [short, setShort] = useState(false);
   const [service, setService] = useState<string | null>(null);
@@ -33,7 +38,11 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
   const [day] = useState(() => Math.floor(Date.now() / 86_400_000));
   const [stories, setStories] = useState<ReadonlyMap<string, ItemStory | null>>(new Map());
 
-  const all = useMemo(() => pool(items, members.filter((m) => !away.includes(m.id)).map((m) => m.id)), [items, members, away]);
+  const open = useMemo(() => pool(items, members.filter((m) => !away.includes(m.id)).map((m) => m.id)), [items, members, away]);
+  const { fits: all, untagged } = useMemo(() => inMood(open, kind, genres), [open, kind, genres]);
+  // Only genres this list has. One that would leave nothing on the table is dimmed, not removed.
+  const offered = useMemo(() => GENRES.map((g) => g.label).filter((g) => items.some((i) => i.genres?.includes(g))), [items]);
+  const mixed = useMemo(() => new Set(items.map((i) => i.type)).size > 1, [items]);
   const start = all.length ? (day * SHOWN) % Math.min(all.length, CHECKED) : 0;
   const filtering = short || service !== null;
   const window_ = rotate(all, start + turn * SHOWN).slice(0, filtering ? CHECKED : SHOWN);
@@ -55,19 +64,51 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
 
   return (
     <div className="space-y-4">
+      {(mixed || offered.length > 1) && (
+        <div className="space-y-2">
+          <p className="text-[13px] text-stone-300">What are you in the mood for?</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            {mixed && (
+              <div className="shrink-0">
+                <RubberSegment ariaLabel="Movies or series" options={KINDS} value={kind} onChange={(next) => { setTurn(0); setKind(next); }} />
+              </div>
+            )}
+            {offered.length > 1 && (
+              <div role="group" aria-label="Genre" className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:m-0 sm:contents [&::-webkit-scrollbar]:hidden">
+                {offered.map((g) => (
+                  <Toggle
+                    key={g}
+                    on={genres.includes(g)}
+                    disabled={!genres.includes(g) && !all.some((i) => i.genres?.includes(g))}
+                    onClick={() => { setTurn(0); setGenres((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g])); }}
+                  >
+                    {g}
+                  </Toggle>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <div aria-live="polite" aria-busy={checking}>
         {checking ? (
           <ul className={ROW} aria-label="Checking runtimes and services">
             {Array.from({ length: SHOWN }, (_, i) => <li key={i} className="aspect-[2/3] w-32 shrink-0 sm:w-auto rounded-[var(--radius-md)] bg-stone-900 motion-safe:animate-pulse" />)}
           </ul>
         ) : picks.length === 0 ? (
-          <p className="rounded-[var(--radius-lg)] border border-stone-800 px-4 py-8 text-center text-sm text-stone-300">
-            {all.length === 0
+          <div className="rounded-[var(--radius-lg)] border border-stone-800 px-4 py-8 text-center text-sm text-stone-300">
+            {open.length === 0
               ? away.length === members.length
                 ? 'Nobody is here. Tap a name to bring them back.'
                 : 'Someone here has seen, or passed on, everything in this list. Add a title, or tap a name to leave them out.'
+              : all.length === 0
+              ? <>
+                  <p>Nothing here is {[...KINDS.filter((k) => kind && k.value === kind).map((k) => k.label), ...genres].join(' + ')}.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => { setKind(''); setGenres([]); }}>Show everything</Button>
+                </>
               : `Nothing fits among the ${window_.length} titles checked. ${all.length > window_.length ? 'Suggest others, or loosen a filter.' : 'Loosen a filter.'}`}
-          </p>
+          </div>
         ) : (
           <ul className={ROW}>
             {picks.map((item) => <li key={item.id} className="w-32 min-w-0 shrink-0 snap-start sm:w-auto"><Pick item={item} story={item.external_id ? stories.get(item.external_id) : null} by={members.find((m) => m.id === item.added_by)?.nickname} groupId={groupId} onOpen={onOpen} /></li>)}
@@ -79,6 +120,11 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
           </p>
         )}
       </div>
+      {untagged > 0 && (
+        <p className="text-[13px] text-stone-400">
+          {untagged} {untagged === 1 ? 'title has' : 'titles have'} no genre, so {untagged === 1 ? 'it was' : 'they were'} left out.
+        </p>
+      )}
       {service && !checking && picks.length > 0 && <p className="text-xs text-stone-400">Streaming in Italy, from JustWatch.</p>}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-4">
@@ -112,9 +158,9 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
 }
 
 /** The same on/off look as Multi-select in the archive bar, with a tick so it never rests on shade alone. */
-function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+function Toggle({ on, disabled, onClick, children }: { on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <Button variant={on ? 'secondary' : 'outline'} size="sm" aria-pressed={on} onClick={onClick} className={`gap-1.5 border ${on ? 'border-white/15' : 'text-stone-400'}`}>
+    <Button variant={on ? 'secondary' : 'outline'} size="sm" aria-pressed={on} disabled={disabled} onClick={onClick} className={`shrink-0 gap-1.5 border ${on ? 'border-white/15' : 'text-stone-400'}`}>
       {on && <Check className="h-3.5 w-3.5" aria-hidden />}
       {children}
     </Button>
