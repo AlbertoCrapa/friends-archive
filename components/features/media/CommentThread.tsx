@@ -41,6 +41,58 @@ export interface CommentRow {
 /** Per-item cache so re-opening a thread doesn't re-fetch. */
 const commentsCache = new Map<string, CommentRow[]>();
 
+/** Tells a thread already on screen that its cache has a new line. */
+const POSTED = 'comment-posted';
+
+/**
+ * Post one comment, from the thread's own composer or from anywhere else that
+ * invites one (the finished popup). Returns false when it did not land.
+ */
+export async function sendComment(
+  itemId: string,
+  userId: string,
+  nickname: string | null,
+  body: string,
+): Promise<boolean> {
+  // Made here, so a comment written offline is the same row before and after
+  // it syncs.
+  const op = {
+    kind: 'comment' as const,
+    userId,
+    itemId,
+    id: crypto.randomUUID(),
+    body,
+    at: new Date().toISOString(),
+  };
+  const result = await writeOrQueue(op, () =>
+    createClient()
+      .from('comments')
+      .insert({ id: op.id, media_item_id: itemId, author_id: userId, body }),
+  );
+  if (result?.error) return false;
+
+  // A thread nobody has opened yet is left to read itself from the database.
+  const cached = commentsCache.get(itemId);
+  if (cached) {
+    commentsCache.set(itemId, [...cached, asRow(op, nickname)]);
+    window.dispatchEvent(new CustomEvent<string>(POSTED, { detail: itemId }));
+  }
+  return true;
+}
+
+function asRow(
+  op: { id: string; userId: string; body: string; at: string },
+  nickname: string | null,
+): CommentRow {
+  return {
+    id: op.id,
+    author_id: op.userId,
+    body: op.body,
+    created_at: op.at,
+    profiles: nickname ? { nickname } : null,
+  };
+}
+
 /** What the trigger on a row needs to know without opening anything. */
 export function cachedCommentCount(itemId: string): number | null {
   return commentsCache.get(itemId)?.length ?? null;
@@ -104,7 +156,7 @@ export function CommentThread({
       const next = (data ?? []) as unknown as CommentRow[];
       const known = new Set(next.map((comment) => comment.id));
       for (const op of await pendingOps()) {
-        if (op.kind === 'comment' && op.itemId === itemId && !known.has(op.id)) next.push(asRow(op));
+        if (op.kind === 'comment' && op.itemId === itemId && !known.has(op.id)) next.push(asRow(op, currentUserNickname ?? null));
       }
       commentsCache.set(itemId, next);
       if (!alive) return;
@@ -115,6 +167,14 @@ export function CommentThread({
       alive = false;
     };
   }, [active, itemId]);
+
+  useEffect(() => {
+    const onPosted = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === itemId) setComments(commentsCache.get(itemId) ?? null);
+    };
+    window.addEventListener(POSTED, onPosted);
+    return () => window.removeEventListener(POSTED, onPosted);
+  }, [itemId]);
 
   useEffect(() => {
     if (comments) onCount?.(comments.length);
@@ -141,30 +201,8 @@ export function CommentThread({
 
     setPosting(true);
     setError(null);
-    // Made here, so a comment written offline is the same row before and after
-    // it syncs.
-    const op = {
-      kind: 'comment' as const,
-      userId,
-      itemId,
-      id: crypto.randomUUID(),
-      body,
-      at: new Date().toISOString(),
-    };
-    const result = await writeOrQueue(op, () =>
-      createClient()
-        .from('comments')
-        .insert({ id: op.id, media_item_id: itemId, author_id: userId, body }),
-    );
-
-    if (result?.error) {
-      setError('Could not post your comment right now. Please try again.');
-      setPosting(false);
-      return;
-    }
-
-    commit([...(comments ?? []), asRow(op)]);
-    setDraft('');
+    if (await sendComment(itemId, userId, currentUserNickname ?? null, body)) setDraft('');
+    else setError('Could not post your comment right now. Please try again.');
     setPosting(false);
   }
 
@@ -172,16 +210,6 @@ export function CommentThread({
     setEditingId(comment.id);
     setEditDraft(comment.body);
     setError(null);
-  }
-
-  function asRow(op: { id: string; body: string; at: string }): CommentRow {
-    return {
-      id: op.id,
-      author_id: userId!,
-      body: op.body,
-      created_at: op.at,
-      profiles: currentUserNickname ? { nickname: currentUserNickname } : null,
-    };
   }
 
   async function saveEdit(commentId: string) {

@@ -37,6 +37,7 @@ export type OfflineOp =
   | { kind: 'add_item'; userId: string; row: OfflineItemRow; status: ItemStatus; at: string }
   | { kind: 'status'; userId: string; itemIds: string[]; status: ItemStatus }
   | { kind: 'verdict'; userId: string; itemId: string; patch: Record<string, unknown> }
+  | { kind: 'rating'; userId: string; itemId: string; rating: number | null }
   | { kind: 'comment'; userId: string; itemId: string; id: string; body: string; at: string };
 
 type StoredOp = OfflineOp & { seq: number };
@@ -248,6 +249,16 @@ export async function writeStatuses(
         .in('media_item_id', ids);
 }
 
+/**
+ * The member's own stars. They share a row with the status but never a write:
+ * each upsert names only its own column, so changing one leaves the other alone.
+ */
+export function writeRating(supabase: Client, userId: string, itemId: string, rating: number | null) {
+  return supabase
+    .from('item_statuses')
+    .upsert({ media_item_id: itemId, user_id: userId, rating }, { onConflict: 'media_item_id,user_id' });
+}
+
 // --- Sync -----------------------------------------------------------------
 
 export interface SyncReport {
@@ -350,7 +361,13 @@ async function replay(
               { onConflict: 'media_item_id,user_id' },
             )
         ).error,
-        'A rating or note',
+        'A note',
+        notify,
+      );
+    case 'rating':
+      return settle(
+        (await writeRating(supabase, op.userId, op.itemId, op.rating)).error,
+        'A rating',
         notify,
       );
     case 'comment':

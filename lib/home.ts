@@ -36,6 +36,8 @@ export interface RailWork {
   when?: string | null;
   /** The streaming service it is on (Italy). */
   provider?: { name: string; logo: string } | null;
+  /** Recommendations: the title the group loved that led here. */
+  because?: string;
 }
 
 interface TmdbList {
@@ -175,33 +177,63 @@ export async function trendingBooks(): Promise<RailWork[]> {
 }
 
 // ── "Recommended for this group" ────────────────────────────────────────────
-// TMDB's own recommendations for the group's newest titles, pooled: a work
-// suggested by several of them, and near the top of each list, ranks first.
-// Anything the group already has is left out. No AI, no profile of anyone.
+// TMDB's own recommendations for the titles the group rated highest, then its
+// newest, pooled: a work suggested by several of them, and near the top of a
+// loved one's list, ranks first. Anything the group already has is left out.
+// No AI, no profile of anyone: only the stars on the group's own titles.
 // ponytail: movies & series only; games/books would need RAWG "suggested" (paid) or Open Library subjects.
 
 const SOURCES = 15;
+/** One sitting's worth on the rail; its refresh button moves to the next set. */
+export const REC_SET = RAIL;
+/** How many sets a group can go through: wide, but it ends. */
+const REC_SETS = 10;
 
-export async function recommendFor(externalIds: string[]): Promise<RailWork[]> {
+export interface RatedTitle {
+  external_id: string;
+  title: string;
+  /** Every member's stars on it, 1–5. */
+  ratings: number[];
+}
+
+/**
+ * Which titles speak for the group, loudest first. An unrated one counts 1; each
+ * star above three adds one and each below takes one away, so a title two friends
+ * loved outweighs one friend's, and one the group disliked suggests nothing.
+ * Expects the newest first, and keeps that order between equals.
+ */
+export function tasteOf(items: RatedTitle[]) {
+  return items
+    .map((item) => ({ ...item, weight: Math.min(5, item.ratings.reduce((sum, stars) => sum + stars - 3, 1)) }))
+    .filter((item) => item.weight > 0 && /^tmdb:(movie|tv):\d+$/.test(item.external_id))
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, SOURCES);
+}
+
+export async function recommendFor(items: RatedTitle[]): Promise<RailWork[]> {
   if (!process.env.TMDB_API_KEY) return [];
-  const have = new Set(externalIds);
-  const sources = externalIds.filter((id) => /^tmdb:(movie|tv):\d+$/.test(id)).slice(0, SOURCES);
+  const have = new Set(items.map((item) => item.external_id));
+  const sources = tasteOf(items);
+  // A small group has few titles to go by: read a second page of each, so
+  // refreshing has somewhere to go. Never more than ~15 calls, cached a day.
+  const pages = sources.length < 8 ? [1, 2] : [1];
   const lists = await Promise.all(
-    sources.map(async (id) => {
-      const [, kind, num] = id.split(':');
-      const { url, headers } = buildTmdbUrl(`${kind}/${num}/recommendations`);
+    sources.flatMap((source) => pages.map(async (page) => {
+      const [, kind, num] = source.external_id.split(':');
+      const { url, headers } = buildTmdbUrl(`${kind}/${num}/recommendations?page=${page}`);
       const res = await fetchJson<TmdbList>(url, headers, 4000, 24 * 3600);
-      return (res?.results ?? []).slice(0, 20).map((r, rank) => ({ r, kind, rank }));
-    })
+      return (res?.results ?? []).slice(0, 20).map((r, i) => ({ r, kind, rank: (page - 1) * 20 + i, source }));
+    }))
   );
 
-  const scored = new Map<string, { work: RailWork; score: number }>();
+  const scored = new Map<string, { work: RailWork; score: number; led: number }>();
   for (const list of lists) {
-    for (const { r, kind, rank } of list) {
+    for (const { r, kind, rank, source } of list) {
       const external_id = `tmdb:${kind}:${r.id}`;
       if (have.has(external_id) || !r.poster_path) continue;
       const entry = scored.get(external_id) ?? {
         score: 0,
+        led: 0,
         work: {
           external_id,
           type: kind === 'movie' ? ('movie' as const) : ('tv_series' as const),
@@ -210,9 +242,14 @@ export async function recommendFor(externalIds: string[]): Promise<RailWork[]> {
           image: `https://image.tmdb.org/t/p/w342${r.poster_path}`,
         },
       };
-      entry.score += 1 / (rank + 1) + 1; // being suggested at all counts most
+      const push = source.weight / (rank + 1);
+      entry.score += push + 1; // being suggested at all counts most
+      if (source.weight > 1 && push > entry.led) {
+        entry.led = push;
+        entry.work.because = source.title;
+      }
       scored.set(external_id, entry);
     }
   }
-  return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, RAIL).map((e) => e.work);
+  return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, REC_SET * REC_SETS).map((e) => e.work);
 }

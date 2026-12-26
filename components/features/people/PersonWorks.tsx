@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { TitleSheet, type SheetGroup } from '@/components/features/home/TitleSheet';
+import { TitleSheet, useAddWork, type SheetGroup } from '@/components/features/home/TitleSheet';
 import type { Credit } from '@/lib/people';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -65,6 +65,7 @@ export function PersonWorks({ acting, crew, groups, userId }: { acting: Credit[]
   const [kind, setKind] = useState<Kind>('all');
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<Credit | null>(null);
+  const addWork = useAddWork(userId);
 
   const current = tabs.find((t) => t.name === tab) ?? tabs[0];
   const list = useMemo(() => {
@@ -142,7 +143,7 @@ export function PersonWorks({ acting, crew, groups, userId }: { acting: Credit[]
         </button>
       )}
 
-      <TitleSheet work={open} onClose={() => setOpen(null)} groups={groups} userId={userId} />
+      <TitleSheet work={open} onClose={() => setOpen(null)} groups={groups} onAdd={addWork} />
     </section>
   );
 }

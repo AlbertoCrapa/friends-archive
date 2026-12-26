@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,9 +10,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useToast } from '@/components/ui/toast';
-import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
-import { TitleSheet, type SheetGroup } from '@/components/features/home/TitleSheet';
+import { Button } from '@/components/ui/button';
+import { TitleSheet, useAddWork, type SheetGroup } from '@/components/features/home/TitleSheet';
 import type { RailWork } from '@/lib/home';
 
 export type RailGroup = SheetGroup;
@@ -148,6 +147,8 @@ function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVar
           <span className="block truncate text-[13px] font-medium text-stone-100">{work.title}</span>
           {dated && work.when ? (
             <span className="block text-xs text-stone-500">{new Date(`${work.when}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}</span>
+          ) : work.because ? (
+            <span className="line-clamp-2 text-xs text-stone-400">Because of {work.because}</span>
           ) : (
             work.year && <span className="block text-xs text-stone-500">{work.year}</span>
           )}
@@ -165,12 +166,14 @@ function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVar
 export function Rail({
   title,
   subtitle,
-  works,
+  works: latest,
   groups,
   userId,
   variant = 'poster',
   inCinemas = false,
   dated = false,
+  setSize,
+  leaveOnAdd = false,
 }: {
   title: string;
   subtitle?: string;
@@ -182,29 +185,38 @@ export function Rail({
   inCinemas?: boolean;
   /** An agenda: cards show their release date. */
   dated?: boolean;
+  /** Show this many at a time, with a button for the next ones. */
+  setSize?: number;
+  /** A title leaves the rail as soon as it is added (one group's own rail). */
+  leaveOnAdd?: boolean;
 }) {
-  const archiveImport = useArchiveImport();
-  const { toast } = useToast();
+  const addWork = useAddWork(userId);
   const scroller = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState<RailWork | null>(null);
   const [service, setService] = useState<string | null>(null);
+  const [set, setSet] = useState(0);
+  const [gone, setGone] = useState<string[]>([]);
+  // Adding a title re-ranks the recommendations on the server. Keep the order
+  // the page opened with, so only the added card moves; the next visit re-ranks.
+  const [opened] = useState(latest);
+  const works = leaveOnAdd && opened.length > 0 ? opened.filter((w) => !gone.includes(w.external_id)) : latest;
   if (works.length === 0) return null;
   const services = [...new Map(works.filter((w) => w.provider).map((w) => [w.provider!.name, w.provider!])).values()];
 
-  function add(work: RailWork, group: RailGroup) {
-    const started = archiveImport.start({
-      groupId: group.id,
-      groupName: group.name,
-      userId,
-      invalid: 0,
-      items: [{ title: work.title, type: work.type, status: 'plan_to_consume', genre: null, metadata: {}, external_id: work.external_id, external_url: null }],
-    });
-    if (!started) toast({ message: 'Another import is running. Try again in a moment.', tone: 'destructive' });
+  function add(work: RailWork, group: RailGroup): boolean {
+    // Not saved after all: the card comes back to its place.
+    const started = addWork(work, group, (ok) => !ok && setGone((ids) => ids.filter((id) => id !== work.external_id)));
+    if (started && leaveOnAdd) setGone((ids) => [...ids, work.external_id]);
+    return started;
   }
 
   const page = (dir: 1 | -1) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.85, behavior: 'smooth' });
   const shown = service ? works.filter((w) => w.provider?.name === service) : works;
-  const items = variant === 'ranked' ? shown.slice(0, 10) : shown;
+  // The list can shrink under us (a title was just added): stay on a real set.
+  const sets = setSize ? Math.ceil(shown.length / setSize) : 1;
+  const current = Math.min(set, Math.max(0, sets - 1));
+  const items =
+    variant === 'ranked' ? shown.slice(0, 10) : setSize ? shown.slice(current * setSize, (current + 1) * setSize) : shown;
 
   return (
     <section className="space-y-3">
@@ -213,13 +225,25 @@ export function Rail({
           <h2 className="text-xl font-semibold tracking-tight text-stone-50">{title}</h2>
           {subtitle && <p className="text-[13px] text-stone-500">{subtitle}</p>}
         </div>
-        <div className="hidden gap-1 sm:flex">
+        <div className="flex shrink-0 items-center gap-1">
+          {sets > 1 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSet((current + 1) % sets);
+                scroller.current?.scrollTo({ left: 0 });
+              }}
+            >
+              <RefreshCw /> {current === sets - 1 ? 'Start over' : 'Show others'}
+            </Button>
+          )}
           {([-1, 1] as const).map((dir) => (
             <button
               key={dir}
               onClick={() => page(dir)}
               aria-label={dir < 0 ? 'Scroll back' : 'Scroll forward'}
-              className="grid h-9 w-9 place-items-center rounded-full border border-stone-800 text-stone-400 transition-colors hover:border-stone-600 hover:text-stone-100"
+              className="hidden h-9 w-9 place-items-center rounded-full border border-stone-800 text-stone-400 transition-colors hover:border-stone-600 hover:text-stone-100 sm:grid"
             >
               {dir < 0 ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             </button>
@@ -250,14 +274,18 @@ export function Rail({
         </div>
       )}
 
-      <ul ref={scroller} className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <motion.ul ref={scroller} layoutScroll className="relative -mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Keyed by set: a new set replaces the row, only an added card animates out. */}
+        <AnimatePresence key={current} mode="popLayout">
         {items.map((w, i) => (
           <motion.li
             key={w.external_id}
+            layout={leaveOnAdd ? 'position' : false}
+            exit={leaveOnAdd ? { opacity: 0, y: -24, scale: 0.9, transition: { duration: 0.3, ease: EASE } } : undefined}
             initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '0px 0px -40px 0px' }}
-            transition={{ duration: 0.4, delay: Math.min(i, 6) * 0.045, ease: EASE }}
+            transition={{ duration: 0.4, delay: Math.min(i, 6) * 0.045, ease: EASE, layout: { duration: 0.35, ease: EASE } }}
             className={`relative shrink-0 snap-start ${CARD_W[variant]}`}
           >
             <button
@@ -275,9 +303,10 @@ export function Rail({
             </span>
           </motion.li>
         ))}
-      </ul>
+        </AnimatePresence>
+      </motion.ul>
 
-      <TitleSheet work={open} onClose={() => setOpen(null)} groups={groups} userId={userId} inCinemas={inCinemas} />
+      <TitleSheet work={open} onClose={() => setOpen(null)} groups={groups} onAdd={add} inCinemas={inCinemas} />
     </section>
   );
 }

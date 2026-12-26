@@ -17,6 +17,7 @@ const ArchiveStats = dynamic(() => import('./ArchiveStats').then((m) => m.Archiv
 import { MediaGrid } from './MediaGrid';
 import { MediaTable } from './MediaTable';
 import { ConfirmDeleteItemsDialog } from './ConfirmDeleteItemsDialog';
+import { FinishedDialog } from './FinishedDialog';
 import { SelectionTray } from './SelectionTray';
 import { TransferItemsDialog } from './TransferItemsDialog';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ import { OfflineBadge } from '@/components/features/groups/OfflineApp';
 import { offlineItem, pendingOps, type SyncReport } from '@/lib/offline';
 import { countLabel, getSearchTags } from '@/lib/utils';
 import { getStatusLabel } from '@/types';
+import { ITEM_ADDED } from '@/components/features/groups/ArchiveImport';
 import type { ItemStatus, MediaItemWithDetails, MediaType } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -122,6 +124,9 @@ export function GroupMediaSection({
   const [sending, setSending] = useState<MediaItemWithDetails[] | null>(null);
   /** The bulk delete has been asked for, and is waiting to be confirmed. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  /** The title the viewer has just finished: a tick, and an optional rating. */
+  const [finished, setFinished] = useState<MediaItemWithDetails | null>(null);
 
   const [tonight, setTonight] = useState(false);
   const tonightItems = useMemo(() => fromArchive(items, notInterestedByItem, userId), [items, notInterestedByItem, userId]);
@@ -330,6 +335,41 @@ export function GroupMediaSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * `router.refresh()` (a title added from the recommendations, an import)
+   * brings new props, which `useState` ignores. Take in the rows we don't have
+   * yet; ours stay as they are, and a row removed here is not brought back
+   * while its delete is still waiting behind the undo toast.
+   */
+  useEffect(() => {
+    const known = new Set(items.map((item) => item.id));
+    const fresh = initialItems.filter((item) => !known.has(item.id) && !lastIndexOf.current.has(item.id));
+    if (fresh.length === 0) return;
+    setItems((prev) => {
+      const have = new Set(prev.map((item) => item.id));
+      return [...fresh.filter((item) => !have.has(item.id)), ...prev];
+    });
+    fresh.forEach((item) => statusController.noteStatus(item.id, item.status));
+    // Only when the server sends a new list, not on every local change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItems]);
+
+  /** A title added from the recommendations below, the moment it is saved. */
+  useEffect(() => {
+    const onItemAdded = (event: Event) => {
+      const item = (event as CustomEvent<MediaItemWithDetails>).detail;
+      if (item.group_id !== groupId) return;
+      const row: MediaItemWithDetails = {
+        ...item,
+        added_by_profile: currentUserNickname ? { nickname: currentUserNickname } : undefined,
+        consumption_records: [],
+      };
+      setItems((prev) => (prev.some((current) => current.id === row.id) ? prev : [row, ...prev]));
+    };
+    window.addEventListener(ITEM_ADDED, onItemAdded);
+    return () => window.removeEventListener(ITEM_ADDED, onItemAdded);
+  }, [groupId, currentUserNickname]);
+
   /** What the sync wrote — a title it linked gets its poster and details. */
   function handleSynced(updated: SyncReport['updated']) {
     const byId = new Map(updated.map((patch) => [patch.id, patch]));
@@ -385,6 +425,7 @@ export function GroupMediaSection({
     // until its insert came back. Without this the archive would show the new
     // item's dot as finished and its meter as nobody-finished at the same time.
     statusController.noteStatus(item.id, item.status);
+    if (item.status === 'completed') setFinished(item);
   }
 
   /**
@@ -415,8 +456,20 @@ export function GroupMediaSection({
     lastIndexOf.current.delete(item.id);
   }
 
+  /**
+   * Every single-title change lands here once it is saved — a row, a cover, the
+   * sheet, the edit form — so this is the one place that sees a title become
+   * finished. A bulk mark goes through handleUpdatedItems: sixty titles are not
+   * sixty questions.
+   */
   function handleUpdatedItem(item: MediaItemWithDetails) {
+    const before = items.find((current) => current.id === item.id)?.status;
     setItems((prev) => prev.map((current) => (current.id === item.id ? item : current)));
+    if (before === item.status) return;
+    // The edit form writes the status itself; without this the sheet under it
+    // would still offer to mark the title finished.
+    statusController.noteStatus(item.id, item.status);
+    if (item.status === 'completed') setFinished(item);
   }
 
   /** Sixty changed rows in one pass, rather than sixty passes over the list. */
@@ -750,6 +803,13 @@ export function GroupMediaSection({
           </div>
         </div>
       )}
+
+      <FinishedDialog
+        item={finished}
+        userId={userId}
+        nickname={currentUserNickname}
+        onClose={() => setFinished(null)}
+      />
 
       {/* What you are holding, and the one thing to do with it. */}
       {selecting ? (

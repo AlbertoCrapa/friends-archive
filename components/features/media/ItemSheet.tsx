@@ -44,6 +44,7 @@ import {
   Pencil,
   Trash2,
   X,
+  Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -164,7 +165,9 @@ export function ItemSheet(props: ItemSheetProps) {
             <DialogPrimitive.Content asChild forceMount>
               <motion.div
                 className={cn(
-                  'fixed z-[calc(var(--z-modal)+1)] flex flex-col overflow-hidden border border-white/[0.09] bg-[var(--color-surface)] shadow-[var(--shadow-3)]',
+                  // Level with its own overlay, not above it: a dialog opened on
+                  // top comes later in the page, so its overlay dims this sheet.
+                  'fixed z-[var(--z-modal)] flex flex-col overflow-hidden border border-white/[0.09] bg-[var(--color-surface)] shadow-[var(--shadow-3)]',
                   // Phone: anchored to the bottom edge, never quite full height,
                   // so the archive stays visible behind it and the sheet reads
                   // as something laid over the list rather than a new page.
@@ -241,7 +244,7 @@ function SheetBody({
   const [commentCount, setCommentCount] = useState<number | null>(null);
 
   const { story, state: storyState } = useItemStory(item.external_id, open);
-  const { verdicts, statuses, loaded, ratingsEnabled, saveMine } = useItemVerdicts({
+  const { verdicts, statuses, ratings, loaded, ratingsEnabled, saveNote, saveRating } = useItemVerdicts({
     itemId: item.id,
     enabled: open,
   });
@@ -299,6 +302,8 @@ function SheetBody({
         isYou,
         status: memberStatus,
         verdict: isYou && !consumed ? undefined : verdict,
+        /** Theirs whatever the status: a rating outlives going back to Planned. */
+        rating: ratings[member.id],
       };
     });
     return rows
@@ -311,13 +316,11 @@ function SheetBody({
         if (rank !== 0) return rank;
         return a.nickname.localeCompare(b.nickname);
       });
-  }, [members, userId, finishedBy, status, statuses, currentUserNickname, consumed, isMember]);
+  }, [members, userId, finishedBy, status, statuses, ratings, currentUserNickname, consumed, isMember]);
 
   // Everyone else's verdict. The viewer's own is right above, in the box they
   // can edit it in — printing it twice would read as two different people.
-  const said = room.filter(
-    (entry) => !entry.isYou && entry.verdict && (entry.verdict.note || entry.verdict.rating),
-  );
+  const said = room.filter((entry) => !entry.isYou && entry.verdict?.note);
   /**
    * The room in one line. Six names is a list you read; "3 of 5 finished" is a
    * state you glance at, and it is the same sentence the archive's row-level
@@ -336,10 +339,10 @@ function SheetBody({
   }, [room]);
 
   const groupRating = useMemo(() => {
-    const values = verdicts.map((verdict) => verdict.rating).filter((n): n is number => !!n);
+    const values = Object.values(ratings);
     if (values.length === 0) return null;
     return { average: values.reduce((sum, n) => sum + n, 0) / values.length, count: values.length };
-  }, [verdicts]);
+  }, [ratings]);
 
   const mine = finishedBy.get(userId);
 
@@ -624,10 +627,11 @@ function SheetBody({
                 consumed={consumed}
                 saving={saving}
                 mine={mine}
+                rating={ratings[userId] ?? 0}
                 ratingsEnabled={ratingsEnabled}
                 onStatus={onStatus}
                 onSaveNote={async (note) => {
-                  const { error } = await saveMine(userId, currentUserNickname, { note });
+                  const { error } = await saveNote(userId, currentUserNickname, note);
                   toast(
                     error
                       ? { message: 'Could not save your note. Please try again.' }
@@ -635,7 +639,7 @@ function SheetBody({
                   );
                 }}
                 onRate={async (rating) => {
-                  const { error } = await saveMine(userId, currentUserNickname, { rating });
+                  const { error } = await saveRating(userId, rating);
                   if (error) toast({ message: 'Could not save your rating. Please try again.' });
                 }}
               />
@@ -714,6 +718,16 @@ function SheetBody({
                       {entry.nickname}
                       {entry.isYou ? <span className="ml-1 text-[11px] text-stone-500">you</span> : null}
                     </span>
+                    {entry.rating ? (
+                      <span
+                        role="img"
+                        aria-label={`Rated ${entry.rating} of 5`}
+                        className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold tabular-nums text-stone-100"
+                      >
+                        <Star className="h-3 w-3 fill-[var(--color-accent)] text-[var(--color-accent)]" aria-hidden />
+                        {entry.rating}
+                      </span>
+                    ) : null}
                     <span className="shrink-0 text-[11px] text-stone-600">
                       {entry.verdict
                         ? formatRelativeDate(entry.verdict.consumedAt)
@@ -739,27 +753,12 @@ function SheetBody({
                       key={entry.id}
                       className="rounded-[var(--radius-md)] border border-white/[0.06] bg-white/[0.02] p-2.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-semibold text-stone-200">
-                          {entry.nickname}
-                        </span>
-                        {entry.verdict?.rating ? (
-                          <span className="shrink-0">
-                            <PeekRating
-                              value={entry.verdict.rating}
-                              readOnly
-                              size={14}
-                              tone="group"
-                              ariaLabel={`${entry.nickname} rated it ${entry.verdict.rating} out of 5`}
-                            />
-                          </span>
-                        ) : null}
-                      </div>
-                      {entry.verdict?.note ? (
-                        <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-stone-400 [overflow-wrap:anywhere]">
-                          {entry.verdict.note}
-                        </p>
-                      ) : null}
+                      <span className="block truncate text-[12.5px] font-semibold text-stone-200">
+                        {entry.nickname}
+                      </span>
+                      <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-stone-400 [overflow-wrap:anywhere]">
+                        {entry.verdict?.note}
+                      </p>
                     </li>
                   ))}
                 </ul>
@@ -1043,6 +1042,7 @@ function YourLine({
   consumed,
   saving,
   mine,
+  rating,
   ratingsEnabled,
   onStatus,
   onSaveNote,
@@ -1052,6 +1052,8 @@ function YourLine({
   consumed: boolean;
   saving?: boolean;
   mine?: Verdict;
+  /** 0 when the viewer has not rated it. */
+  rating: number;
   ratingsEnabled: boolean;
   onStatus: (next: ItemStatus) => void;
   onSaveNote: (note: string | null) => Promise<void>;
@@ -1095,6 +1097,27 @@ function YourLine({
         </span>
       </div>
 
+      {/* Yours to change whenever you like. It stays through a change of status,
+          so it is still here on something put back to Planned. */}
+      {ratingsEnabled && (consumed || rating > 0) ? (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+          className="overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-3 pt-3">
+            <PeekRating
+              value={rating}
+              onChange={(next) => void onRate(next || null)}
+              size={22}
+              ariaLabel="Your rating"
+            />
+            <span className="text-[11px] text-stone-500">{rating ? RATING_WORDS[rating - 1] : 'Rate it'}</span>
+          </div>
+        </motion.div>
+      ) : null}
+
       <AnimatePresence initial={false} mode="popLayout">
         {consumed ? (
           <motion.div
@@ -1106,20 +1129,6 @@ function YourLine({
             className="overflow-hidden"
           >
             <div className="pt-3">
-              {ratingsEnabled ? (
-                <div className="flex items-center justify-between gap-3 pb-3">
-                  <PeekRating
-                    value={mine?.rating ?? 0}
-                    onChange={(next) => void onRate(next || null)}
-                    size={22}
-                    ariaLabel="Your rating"
-                  />
-                  <span className="text-[11px] text-stone-500">
-                    {mine?.rating ? RATING_WORDS[mine.rating - 1] : 'Rate it'}
-                  </span>
-                </div>
-              ) : null}
-
               <Textarea
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

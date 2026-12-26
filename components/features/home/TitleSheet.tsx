@@ -12,12 +12,12 @@ import { Plus, X } from 'lucide-react';
 import { Dialog, DialogClose, DialogSheetBody, DialogSheetContent, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/toast';
-import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
 import { useItemStory } from '@/hooks/useItemStory';
 import { CastRow } from '@/components/features/media/CastRow';
 import { Synopsis, WhereToGet } from '@/components/features/media/ItemSheet';
 import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
+import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
+import { useToast } from '@/components/ui/toast';
 import type { RailWork } from '@/lib/home';
 import type { Rating } from '@/lib/ratings';
 
@@ -57,25 +57,42 @@ export function useRatings(id: string | null) {
   return ratings;
 }
 
+/** Adds a work to a group through the import runner. False when one is already running. */
+export function useAddWork(userId: string) {
+  const archiveImport = useArchiveImport();
+  const { toast } = useToast();
+  return (work: RailWork, group: SheetGroup, onDone?: (ok: boolean) => void): boolean => {
+    const started = archiveImport.start({
+      groupId: group.id,
+      groupName: group.name,
+      userId,
+      invalid: 0,
+      items: [{ title: work.title, type: work.type, status: 'plan_to_consume', genre: null, metadata: {}, external_id: work.external_id, external_url: null }],
+      onDone,
+    });
+    if (!started) toast({ message: 'Another import is running. Try again in a moment.', tone: 'destructive' });
+    return started;
+  };
+}
+
 export function TitleSheet({
   work,
   onClose,
   groups,
-  userId,
+  onAdd,
   inCinemas = false,
 }: {
   work: RailWork | null;
   onClose: () => void;
   groups: SheetGroup[];
-  userId: string;
+  /** Starts the add. False when it could not start: the sheet stays open. */
+  onAdd: (work: RailWork, group: SheetGroup) => boolean;
   /** Known to be in cinemas (the "In cinemas now" rail): always show the section. */
   inCinemas?: boolean;
 }) {
   const open = work !== null;
   const { story, state } = useItemStory(work?.external_id ?? null, open);
   const ratings = useRatings(open ? work!.external_id : null);
-  const archiveImport = useArchiveImport();
-  const { toast } = useToast();
   // Keep the last work on screen while the sheet animates out.
   const [shown, setShown] = useState<RailWork | null>(work);
   useEffect(() => {
@@ -84,16 +101,7 @@ export function TitleSheet({
   const w = work ?? shown;
 
   function add(group: SheetGroup) {
-    if (!w) return;
-    const started = archiveImport.start({
-      groupId: group.id,
-      groupName: group.name,
-      userId,
-      invalid: 0,
-      items: [{ title: w.title, type: w.type, status: 'plan_to_consume', genre: null, metadata: {}, external_id: w.external_id, external_url: null }],
-    });
-    if (!started) toast({ message: 'Another import is running. Try again in a moment.', tone: 'destructive' });
-    else onClose();
+    if (w && onAdd(w, group)) onClose();
   }
 
   const scores = (

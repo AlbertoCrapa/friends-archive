@@ -52,7 +52,15 @@ interface Job {
   userId: string;
   items: ArchiveItem[];
   invalid: number;
+  /** Told once, at the end: did everything get saved? */
+  onDone?: (ok: boolean) => void;
 }
+
+/**
+ * Fired on `window` with each new row as it is saved, so an open group page
+ * shows it at once instead of after the whole-page refresh.
+ */
+export const ITEM_ADDED = 'fa:item-added';
 
 interface Progress {
   groupName: string;
@@ -163,7 +171,8 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
   );
 
   const run = useCallback(
-    async ({ groupId, groupName, userId, items, invalid }: Job) => {
+    async ({ groupId, groupName, userId, items, invalid, onDone }: Job) => {
+      let ok = false;
       const supabase = createClient();
       const counts = { added: 0, updated: 0, unchanged: 0, linked: 0, notFound: 0, failed: 0 };
 
@@ -248,7 +257,7 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
               external_url: resolved?.external_url ?? null,
               image_url: resolved?.image_url ?? null,
             })
-            .select('id, title, type, genre, metadata, external_id, image_url')
+            .select('id, group_id, title, type, genre, metadata, added_by, external_id, external_source, external_url, image_url, created_at, updated_at')
             .single();
           if (insertError || !inserted) {
             counts.failed += 1;
@@ -259,7 +268,10 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
 
           // The file's status becomes the IMPORTER'S own (per-member model).
           // No row needed for 'plan_to_consume' — that's the default meaning.
-          if (item.status !== 'plan_to_consume') {
+          // Other statuses come with records: those rows wait for the refresh.
+          if (item.status === 'plan_to_consume') {
+            window.dispatchEvent(new CustomEvent(ITEM_ADDED, { detail: { ...inserted, status: item.status } }));
+          } else {
             await supabase
               .from('item_statuses')
               .upsert(
@@ -278,6 +290,7 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
           }
         }
 
+        ok = counts.failed === 0;
         const parts = [
           `${counts.added} added`,
           `${counts.updated} updated`,
@@ -297,6 +310,7 @@ export function ArchiveImportProvider({ children }: { children: ReactNode }) {
       } finally {
         setProgress(null);
         runningRef.current = false;
+        onDone?.(ok);
       }
     },
     [resolve, router, toast]

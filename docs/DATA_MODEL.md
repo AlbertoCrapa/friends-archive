@@ -364,7 +364,7 @@ A single media item within a group. The `type` field determines which keys are m
 
 ### 3.6 `consumption_records`
 
-Tracks per-user consumption of a specific item. One row per (user, item) pair. Allows each member to independently mark any item as consumed and attach their verdict on it — a note, a 1–5 rating, or both.
+Tracks per-user consumption of a specific item. One row per (user, item) pair. Allows each member to independently mark any item as consumed and attach a note to it.
 
 | Column          | Type          | Nullable | Default             | Description                                         |
 | --------------- | ------------- | -------- | ------------------- | --------------------------------------------------- |
@@ -373,7 +373,7 @@ Tracks per-user consumption of a specific item. One row per (user, item) pair. A
 | `user_id`       | `UUID`        | NOT NULL | —                   | FK to `profiles.id`.                                |
 | `consumed_at`   | `TIMESTAMPTZ` | NOT NULL | `NOW()`             | When the user marked this as consumed.              |
 | `note`          | `TEXT`        | NULL     | `NULL`              | What this member thought of it. Max 500 chars. Written by its owner alone, **readable by the whole group** (that is what RLS has always allowed) and shown to them on the item sheet — see [§ 6.12](#612-where-a-verdict-lives). |
-| `rating`        | `SMALLINT`    | NULL     | `NULL`              | The member's own 1–5 verdict. NULL = finished without rating. Added by `docs/migrations/2026-09-20_item_ratings.sql`; the UI hides the stars until it is run. |
+| `rating`        | `SMALLINT`    | NULL     | `NULL`              | No longer read or written. The rating moved to [`item_statuses`](#39-item_statuses) with `docs/migrations/2026-12-26_personal_rating.sql`. |
 | `created_at`    | `TIMESTAMPTZ` | NOT NULL | `NOW()`             | Row creation time.                                  |
 | `updated_at`    | `TIMESTAMPTZ` | NOT NULL | `NOW()`             | Last updated.                                       |
 
@@ -475,6 +475,7 @@ Per-item discussion. One row per comment written by a group member on a single `
 | `media_item_id` | `UUID`        | NOT NULL | —                   | FK to `media_items.id`.                                |
 | `user_id`       | `UUID`        | NOT NULL | —                   | FK to `profiles.id`. Whose status this is.             |
 | `status`        | `item_status` | NOT NULL | `'plan_to_consume'` | The member's own progress state.                       |
+| `rating`        | `SMALLINT`    | NULL     | `NULL`              | The member's own 1–5 rating (CHECK `item_status_rating_range`). Survives every change of status — see [§ 6.12](#612-where-a-verdict-lives). |
 | `created_at`    | `TIMESTAMPTZ` | NOT NULL | `NOW()`             | Row creation time.                                     |
 | `updated_at`    | `TIMESTAMPTZ` | NOT NULL | `NOW()`             | Last updated. Maintained by trigger.                   |
 
@@ -876,13 +877,15 @@ A 200-title archive opened daily by six friends costs at most ~200 upstream call
 
 ### 6.12 Where a verdict lives
 
-**The decision:** what a member thought of something is stored on their `consumption_records` row — `note` (up to 500 chars, shipped from the beginning) and `rating` (1–5, added by the 2026-09-20 migration).
+**The decision:** the 1–5 `rating` is stored on the member's `item_statuses` row; the `note` (up to 500 chars) stays on their `consumption_records` row. Anything said from the popup that opens on finishing a title is an ordinary row in `comments`.
 
-**Why there:** that row already exists once per (item, member) and already means *I finished this*. A verdict is a statement by the same person about the same completion, so it needs no new table, no new uniqueness rule and no new policy: a member may write only their own row, and the whole group may read it — which is exactly the sharing rule a verdict wants.
+**Why the rating is on the status row:** it is one row per (item, member) that no change of status ever deletes. A completion is deleted when a title goes back to Planned, and until 2026-12-26 it took the rating with it. What you thought of a film does not change because you want to see it again. The policies were already the right ones: a member may write only their own row, and the whole group may read it.
 
-**The consequence to know about:** un-marking something as finished deletes that row, and takes the note and the rating with it. The sheet says so before you do it.
+**The consequence to know about:** un-marking something as finished still deletes the completion, and takes the note with it. The rating and the comments stay.
 
-**Ratings degrade, they do not break.** The client asks for `rating`, and if the column is not there yet it remembers that for the session and re-reads without it; the sheet then shows notes alone. Running the migration turns the stars on with no deploy.
+**Ratings degrade, they do not break.** The client asks for `rating`, and if the column is not there yet it remembers that for the session and re-reads without it, and nobody is offered stars. Running the migration turns them on with no deploy.
+
+**What the stars are for.** Finishing a title opens `FinishedDialog`, which asks for them once and never insists. "Recommended for this group" is then drawn from them (`tasteOf` in `lib/home.ts`): the titles the group rated highest lead, disliked ones suggest nothing, and unrated ones count as they always did.
 
 ---
 

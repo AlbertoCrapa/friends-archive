@@ -397,6 +397,8 @@ export interface ItemStatusRecord {
   media_item_id: string;
   user_id: string;
   status: ItemStatus;
+  /** The member's own 1–5, or null. Kept when the status changes. */
+  rating: number | null;
   created_at: string;
   updated_at: string;
 }
