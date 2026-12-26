@@ -380,6 +380,8 @@ export interface MediaItem {
  */
 export interface MediaItemWithDetails extends MediaItem {
   status: ItemStatus;
+  /** The VIEWER'S OWN 1–5, like `status`. Everyone's are read when the item opens. */
+  rating?: number | null;
   added_by_profile?: Pick<Profile, 'nickname'>;
   consumption_records?: ConsumptionRecord[];
   comments?: Comment[];

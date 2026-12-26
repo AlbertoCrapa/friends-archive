@@ -28,6 +28,7 @@ import { Moon } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { useItemsDelete } from '@/hooks/useItemDelete';
 import { useItemStatus } from '@/hooks/useItemStatus';
+import { RATED, type Rated } from '@/hooks/useItemVerdicts';
 import { OfflineBadge } from '@/components/features/groups/OfflineApp';
 import { offlineItem, pendingOps, type SyncReport } from '@/lib/offline';
 import { countLabel, getSearchTags } from '@/lib/utils';
@@ -321,6 +322,8 @@ export function GroupMediaSection({
           statusById.set(op.row.id, op.status);
         } else if (op.kind === 'status') {
           for (const id of op.itemIds) statusById.set(id, op.status);
+        } else if (op.kind === 'rating') {
+          window.dispatchEvent(new CustomEvent<Rated>(RATED, { detail: op }));
         }
       }
       if (statusById.size === 0) return;
@@ -353,6 +356,17 @@ export function GroupMediaSection({
     // Only when the server sends a new list, not on every local change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialItems]);
+
+  /** Stars given in the popup or the sheet show on the row at once. */
+  useEffect(() => {
+    const onRated = (event: Event) => {
+      const rated = (event as CustomEvent<Rated>).detail;
+      if (rated.userId !== userId) return;
+      setItems((prev) => prev.map((item) => (item.id === rated.itemId ? { ...item, rating: rated.rating } : item)));
+    };
+    window.addEventListener(RATED, onRated);
+    return () => window.removeEventListener(RATED, onRated);
+  }, [userId]);
 
   /** A title added from the recommendations below, the moment it is saved. */
   useEffect(() => {
@@ -464,7 +478,8 @@ export function GroupMediaSection({
    */
   function handleUpdatedItem(item: MediaItemWithDetails) {
     const before = items.find((current) => current.id === item.id)?.status;
-    setItems((prev) => prev.map((current) => (current.id === item.id ? item : current)));
+    // Merged, not swapped: the edit form sends back no rating.
+    setItems((prev) => prev.map((current) => (current.id === item.id ? { ...current, ...item } : current)));
     if (before === item.status) return;
     // The edit form writes the status itself; without this the sheet under it
     // would still offer to mark the title finished.

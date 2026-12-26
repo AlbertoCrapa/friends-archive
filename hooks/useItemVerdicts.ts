@@ -63,10 +63,11 @@ function nicknameOf(profiles: ProfileJoin): string | null {
 /**
  * Two copies of this hook can be up at once: the finished popup opens over the
  * item sheet. Stars pressed in one are the same row in the other, so every copy
- * hears about them, including the one they were pressed in.
+ * hears about them, including the one they were pressed in. The archive listens
+ * too, for the star on the row.
  */
-const RATED = 'item-rated';
-interface Rated {
+export const RATED = 'item-rated';
+export interface Rated {
   itemId: string;
   userId: string;
   rating: number | null;

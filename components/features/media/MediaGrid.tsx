@@ -6,6 +6,7 @@ import { GlideSelect } from '@/components/micro/GlideSelect';
 import { WarmTooltip, WarmTooltipGroup } from '@/components/micro/WarmTooltip';
 import { CommentsDialog } from './CommentsDialog';
 import { ItemSheet } from './ItemSheet';
+import { RatingMark } from './RatingMark';
 import { MediaPoster } from './MediaPoster';
 import { StatusDot, statusOptions } from './StatusDot';
 import { useItemDelete } from '@/hooks/useItemDelete';
@@ -247,8 +248,11 @@ export function MediaGrid({
                         {item.title}
                       </button>
                     </h3>
-                    <p className="truncate text-[11px] leading-tight text-stone-400">
-                      {[year, credit].filter(Boolean).join(' \u00b7 ') || getStatusLabel(status)}
+                    <p className="flex items-center gap-1.5 text-[11px] leading-tight text-stone-400">
+                      {item.rating ? <RatingMark value={item.rating} label="You rated it" /> : null}
+                      <span className="truncate">
+                        {[year, credit].filter(Boolean).join(' \u00b7 ') || getStatusLabel(status)}
+                      </span>
                     </p>
                   </div>
                   {selecting ? null : (

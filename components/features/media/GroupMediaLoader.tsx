@@ -62,11 +62,11 @@ export async function GroupMediaLoader({
         .order('id')
         .range(from, to)
     ),
-    // The viewer's OWN per-item statuses. Missing row = 'plan_to_consume'.
+    // The viewer's OWN per-item statuses and ratings. Missing row = 'plan_to_consume'.
     fetchAll((from, to) =>
       supabase
         .from('item_statuses')
-        .select('media_item_id, status, media_items!inner(group_id)')
+        .select('media_item_id, status, rating, media_items!inner(group_id)')
         .eq('user_id', userId)
         .eq('media_items.group_id', groupId)
         .order('id')
@@ -112,13 +112,12 @@ export async function GroupMediaLoader({
     consumptionByItemId.set(row.media_item_id, list);
   }
 
-  const statusByItemId = new Map<string, ItemStatus>(
-    (statusRows ?? []).map((row) => [row.media_item_id, row.status as ItemStatus])
-  );
+  const mineByItemId = new Map((statusRows ?? []).map((row) => [row.media_item_id, row]));
 
   const enrichedItems: MediaItemWithDetails[] = (items ?? []).map((item) => ({
     ...item,
-    status: statusByItemId.get(item.id) ?? 'plan_to_consume',
+    status: (mineByItemId.get(item.id)?.status as ItemStatus | undefined) ?? 'plan_to_consume',
+    rating: mineByItemId.get(item.id)?.rating ?? null,
     added_by_profile: addersById.get(item.added_by)
       ? { nickname: addersById.get(item.added_by)! }
       : undefined,

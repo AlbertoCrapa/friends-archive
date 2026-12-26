@@ -1,6 +1,7 @@
 'use client';
 
 import { CastRow } from './CastRow';
+import { RatingMark } from './RatingMark';
 import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 
 // ============================================================================
@@ -44,7 +45,6 @@ import {
   Pencil,
   Trash2,
   X,
-  Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -719,13 +719,8 @@ function SheetBody({
                       {entry.isYou ? <span className="ml-1 text-[11px] text-stone-500">you</span> : null}
                     </span>
                     {entry.rating ? (
-                      <span
-                        role="img"
-                        aria-label={`Rated ${entry.rating} of 5`}
-                        className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold tabular-nums text-stone-100"
-                      >
-                        <Star className="h-3 w-3 fill-[var(--color-accent)] text-[var(--color-accent)]" aria-hidden />
-                        {entry.rating}
+                      <span className="text-[12px]">
+                        <RatingMark value={entry.rating} label="Rated" />
                       </span>
                     ) : null}
                     <span className="shrink-0 text-[11px] text-stone-600">

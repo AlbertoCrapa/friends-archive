@@ -48,6 +48,7 @@ import { CommentsDialog } from './CommentsDialog';
 import { ItemSheet } from './ItemSheet';
 import { StatusDot, statusOptions } from './StatusDot';
 import { EditMediaItemDialog } from './EditMediaItemDialog';
+import { RatingMark } from './RatingMark';
 import { MediaPoster, PosterGlow, TYPE_ICONS } from './MediaPoster';
 
 // Tags earn less room on a phone: four of them wrap to a second line, which is
@@ -497,6 +498,12 @@ function ArchiveRow({
             <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-stone-500">
               <TypeGlyph className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span className="sr-only">{getTypeLabel(item.type)}</span>
+              {/* On a desk it sits beside the status, in the band on the right. */}
+              {item.rating ? (
+                <span className="inline-flex sm:hidden">
+                  <RatingMark value={item.rating} label="You rated it" />
+                </span>
+              ) : null}
               <span className="truncate">
                 <MetaSummary item={item} />
               </span>
@@ -568,6 +575,12 @@ function ArchiveRow({
               everyone={everyone}
               className="mr-auto"
             />
+
+            {item.rating ? (
+              <span className="-mr-1 ml-3 hidden text-[13px] sm:inline-flex">
+                <RatingMark value={item.rating} label="You rated it" />
+              </span>
+            ) : null}
 
             {selecting ? null : isMember ? (
               <span className={saving ? 'pointer-events-none opacity-60' : undefined}>
