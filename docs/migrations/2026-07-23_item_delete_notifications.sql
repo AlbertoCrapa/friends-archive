@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Item-delete notifications                 (2026-07-23)
+-- THE FRIENDS ARCHIVE — Item-delete notifications                (2026-07-23)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor. Additive and idempotent.
 --

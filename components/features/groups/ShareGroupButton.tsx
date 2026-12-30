@@ -34,8 +34,8 @@ export function ShareGroupButton({ groupId, groupName }: Props) {
     setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   }, [groupId]);
 
-  const title = `${groupName} · The Friend Archive`;
-  const text = `Join "${groupName}" on The Friend Archive — our shared movie, TV, book & game archive.`;
+  const title = `${groupName} · The Friends Archive`;
+  const text = `Join "${groupName}" on The Friends Archive — our shared movie, TV, book & game archive.`;
 
   async function nativeShare() {
     try {

@@ -31,7 +31,7 @@ import { stripTags } from '@/lib/providers/socialPreview';
 const TOKEN = process.env.MAPBOX_TOKEN || process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const WEEK = 7 * 24 * 3600;
 const RADIUS_M = 15_000;
-const UA = { 'User-Agent': 'TheFriendArchive/1.0 (cinemas near a user)' };
+const UA = { 'User-Agent': 'TheFriendsArchive/1.0 (cinemas near a user)' };
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',

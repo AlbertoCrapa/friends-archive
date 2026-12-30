@@ -7,7 +7,7 @@ import '@/components/micro/micro.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'The Friend Archive',
+  title: 'The Friends Archive',
   description: 'Track together. Remember always.',
   // iOS ignores the manifest for these: they make "Add to Home Screen" open
   // full-screen with our icon and name.

@@ -1,6 +1,6 @@
-# Data Model — The Friend Archive
+# Data Model — The Friends Archive
 
-This document is the authoritative reference for the database schema of The Friend Archive. It describes every table, every column, every constraint, every relationship, every index, and every Row Level Security policy. It also explains the reasoning behind design decisions that may not be obvious.
+This document is the authoritative reference for the database schema of The Friends Archive. It describes every table, every column, every constraint, every relationship, every index, and every Row Level Security policy. It also explains the reasoning behind design decisions that may not be obvious.
 
 ---
 

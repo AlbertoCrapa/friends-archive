@@ -269,7 +269,7 @@ function LandingNav({ isSignedIn, nickname }: Props) {
   return (
     <HideOnScrollHeader className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#0b0b0f]/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-        <Link href="/" aria-label="The Friend Archive, home">
+        <Link href="/" aria-label="The Friends Archive, home">
           <Wordmark compact className="select-none" />
         </Link>
         <nav className="hidden items-center gap-7 text-[13px] font-medium md:flex">
@@ -361,7 +361,7 @@ function Hero({ isSignedIn }: { isSignedIn: boolean }) {
             className="max-w-xl leading-[1.6] text-stone-400"
             style={{ marginTop: 'clamp(1.25rem, 3.5vh, 1.75rem)', fontSize: 'clamp(1rem, 0.4vw + 0.92rem, 1.1875rem)' }}
           >
-            The Friend Archive keeps one shared catalogue per group: movies, TV series,
+            The Friends Archive keeps one shared catalogue per group: movies, TV series,
             books and games, with each member&rsquo;s own status, rating and notes on top.
           </motion.p>
 

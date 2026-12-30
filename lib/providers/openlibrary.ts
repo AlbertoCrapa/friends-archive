@@ -43,7 +43,7 @@ export async function searchOpenLibrary(query: string): Promise<ExternalWork[]> 
   // that only helps locally / on paid plans.
   const data = await fetchJson<OpenLibraryResponse>(
     url,
-    { 'User-Agent': 'TheFriendArchive/1.0 (media catalog autocomplete)' },
+    { 'User-Agent': 'TheFriendsArchive/1.0 (media catalog autocomplete)' },
     15000
   );
 
@@ -96,7 +96,7 @@ interface OpenLibraryEditions {
   entries?: Array<{ covers?: number[] }>;
 }
 
-const OL_HEADERS = { 'User-Agent': 'TheFriendArchive/1.0 (media catalog autocomplete)' };
+const OL_HEADERS = { 'User-Agent': 'TheFriendsArchive/1.0 (media catalog autocomplete)' };
 
 /** First usable cover id in a list (-1 marks a cover that was removed). */
 function firstCover(covers: number[] | undefined): number | undefined {

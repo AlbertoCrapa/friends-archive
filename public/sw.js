@@ -1,4 +1,4 @@
-// The Friend Archive — offline copies for the installed app on this device.
+// The Friends Archive — offline copies for the installed app on this device.
 // Registered once the app is installed or a member turns a group's offline
 // mode on (lib/offline.ts).
 //

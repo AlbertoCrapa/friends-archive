@@ -29,7 +29,7 @@ export interface CinemaPicture {
 
 const MONTH = 30 * 24 * 3600;
 const MAX = 8;
-const UA = { 'User-Agent': 'TheFriendArchive/1.0 (cinema photos)' };
+const UA = { 'User-Agent': 'TheFriendsArchive/1.0 (cinema photos)' };
 
 // ── Wikimedia Commons ───────────────────────────────────────────────────────
 

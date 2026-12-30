@@ -1,6 +1,6 @@
-# Project Plan — The Friend Archive Migration
+# Project Plan — The Friends Archive Migration
 
-This document contains the complete restructuring roadmap for migrating The Friend Archive from its current architecture (Vite SPA + Vercel in-memory serverless function) to a production-ready Next.js 15 + Supabase application.
+This document contains the complete restructuring roadmap for migrating The Friends Archive from its current architecture (Vite SPA + Vercel in-memory serverless function) to a production-ready Next.js 15 + Supabase application.
 
 ---
 
@@ -118,7 +118,7 @@ Before reading the phases, understand what the project currently is and what it 
 - [ ] **2.7** Port `lib/utils.ts` — copy `cn()`, `formatDate()`, and other pure helpers
 - [ ] **2.8** Create `types/index.ts` — define all TypeScript types: `MediaType`, `ItemStatus`, `GroupRole`, `SubscriptionPlan`, `Profile`, `Group`, `GroupMember`, `MediaItem`, `ConsumptionRecord`
 - [ ] **2.9** Migrate UI primitives from `src/components/ui/` to `components/ui/` — port `button`, `input`, `label`, `dialog`, `select`, `dropdown-menu`, `badge`, `checkbox`, `tabs` (removing `restore-prompt` and `sync-prompt` which are no longer needed)
-- [ ] **2.10** Create `app/layout.tsx` — root layout, sets `<title>The Friend Archive</title>`, includes the Supabase session provider
+- [ ] **2.10** Create `app/layout.tsx` — root layout, sets `<title>The Friends Archive</title>`, includes the Supabase session provider
 - [ ] **2.11** Create `app/page.tsx` — landing page for unauthenticated visitors. Describes the product and links to `/login` and `/register`.
 - [ ] **2.12** Create `app/(auth)/login/page.tsx` — email + password login form. On success, redirects to `/dashboard`.
 - [ ] **2.13** Create `app/(auth)/register/page.tsx` — email + password + nickname registration form. Validates nickname uniqueness before calling `supabase.auth.signUp`. On success, redirects to `/dashboard`.

@@ -1,6 +1,6 @@
 # Supabase Setup Guide
 
-This document is the complete, authoritative guide to configuring Supabase for The Friend Archive from scratch. A developer who has never seen this project before should be able to follow this guide and arrive at a fully configured, production-ready backend.
+This document is the complete, authoritative guide to configuring Supabase for The Friends Archive from scratch. A developer who has never seen this project before should be able to follow this guide and arrive at a fully configured, production-ready backend.
 
 ---
 
@@ -1304,10 +1304,12 @@ so it cannot be bypassed by calling the API directly.
 ### Redirect URLs
 
 1. Go to **Authentication → URL Configuration**.
-2. Set **Site URL** to `http://localhost:3000` for development (or your production URL for prod).
+2. Set **Site URL** to `http://localhost:3000` for development (`https://thefriendsarchive.com` for prod).
 3. Add the following to **Redirect URLs**:
    - `http://localhost:3000/auth/callback`
-   - `https://your-production-domain.com/auth/callback` (when ready)
+   - `https://thefriendsarchive.com/auth/callback`
+   - `https://thefriendsarchive.com/update-password` (password reset)
+   - `https://www.thefriendsarchive.com/update-password` (same, while `www` serves the app)
 
 ### Registration: Passing the Nickname
 

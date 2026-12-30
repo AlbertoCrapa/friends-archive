@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Tags widening
+-- THE FRIENDS ARCHIVE — Tags widening
 --
 -- Tags are stored in the existing media_items.genre column as a comma-separated
 -- list (the column name is legacy; it holds the item's tag set: genres plus

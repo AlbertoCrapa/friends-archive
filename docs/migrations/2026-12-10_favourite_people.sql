@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Favourite people                            (2026-12-10)
+-- THE FRIENDS ARCHIVE — Favourite people                           (2026-12-10)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor. Additive and idempotent.
 --

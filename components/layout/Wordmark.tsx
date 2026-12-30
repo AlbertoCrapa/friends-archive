@@ -71,7 +71,7 @@ export function Wordmark({ size, compact = false, className }: Props) {
     >
       {/* One accessible name for the whole lockup: the rings and the two words
           are fragments of it, not three things to read out. */}
-      <span className="sr-only">The Friend Archive</span>
+      <span className="sr-only">The Friends Archive</span>
 
       <svg
         className="wordmark-mark"
@@ -95,7 +95,7 @@ export function Wordmark({ size, compact = false, className }: Props) {
       </svg>
 
       <span aria-hidden className="wordmark-name">
-        <span className="wordmark-name-strong">Friend</span>
+        <span className="wordmark-name-strong">Friends</span>
         <span className="wordmark-name-soft">Archive</span>
       </span>
     </span>

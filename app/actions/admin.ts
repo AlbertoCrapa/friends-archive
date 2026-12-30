@@ -82,7 +82,7 @@ export async function checkServices(): Promise<HealthCheck[]> {
       if (keyName && !key) return { name, ok: false, ms: 0, detail: `${keyName} is not set.` };
       const start = Date.now();
       try {
-        const res = await fetch(url, { headers: { 'User-Agent': 'TheFriendArchive/1.0 (health check)', ...headers }, cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        const res = await fetch(url, { headers: { 'User-Agent': 'TheFriendsArchive/1.0 (health check)', ...headers }, cache: 'no-store', signal: AbortSignal.timeout(8000) });
         await res.body?.cancel();
         const refused = res.status === 401 || res.status === 403;
         const detail = res.ok ? 'Answering' : [refused && keyName ? `${keyName} was refused.` : `Answered ${res.status}.`, hint].filter(Boolean).join(' ');

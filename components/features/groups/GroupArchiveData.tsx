@@ -149,7 +149,7 @@ export function GroupArchiveData({ group, userId }: Props) {
     const a = document.createElement('a');
     const slug = group.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'group';
     a.href = url;
-    a.download = `friend-archive-${slug}.json`;
+    a.download = `friends-archive-${slug}.json`;
     a.click();
     URL.revokeObjectURL(url);
 

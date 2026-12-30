@@ -30,7 +30,7 @@ export default async function RegisterPage() {
             , but for now this hosted version is invite-only. To get access, email a request.
           </p>
           <a
-            href="mailto:hello@albyeah.com?subject=Friend%20Archive%20access%20request"
+            href="mailto:hello@albyeah.com?subject=Friends%20Archive%20access%20request"
             className="inline-flex items-center rounded-md bg-amber-500 px-3 py-1.5 font-mono text-xs text-stone-950 hover:bg-amber-400 transition-colors"
           >
             Request access · hello@albyeah.com

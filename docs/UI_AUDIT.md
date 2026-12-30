@@ -1,4 +1,4 @@
-# UI Audit — The Friend Archive
+# UI Audit — The Friends Archive
 
 Date: 2026-06-01  
 Scope: Observation-only audit (no production UI code changes yet)

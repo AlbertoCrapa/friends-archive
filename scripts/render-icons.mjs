@@ -40,7 +40,7 @@ const splash = (w, h, s, x, y) => {
   </filter></defs>
   <rect width="${w}" height="${h}" fill="#0b0b0f"/>
   <rect x="${x}" y="${y + s * 0.04}" width="${s}" height="${s}" rx="${s * 0.22}" fill="#000" opacity=".6" filter="url(#lift)"/>
-  <text x="${w / 2}" y="${y + s + font * 2.1}" text-anchor="middle" xml:space="preserve" font-family="SF Pro Display" font-weight="600" font-size="${font}" letter-spacing="${-font * 0.01}"><tspan fill="#f5f5f5">Friend</tspan><tspan fill="#8e8e96"> Archive</tspan></text>
+  <text x="${w / 2}" y="${y + s + font * 2.1}" text-anchor="middle" xml:space="preserve" font-family="SF Pro Display" font-weight="600" font-size="${font}" letter-spacing="${-font * 0.01}"><tspan fill="#f5f5f5">Friends</tspan><tspan fill="#8e8e96"> Archive</tspan></text>
 </svg>`;
 };
 

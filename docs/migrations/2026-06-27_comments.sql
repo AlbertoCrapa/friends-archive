@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Comments feature migration
+-- THE FRIENDS ARCHIVE — Comments feature migration
 --
 -- Run this ENTIRE block in the Supabase SQL Editor
 -- (Dashboard → SQL Editor → New query → paste → Run).

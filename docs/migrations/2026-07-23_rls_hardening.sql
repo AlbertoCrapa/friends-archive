@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — RLS Hardening                              (2026-07-23)
+-- THE FRIENDS ARCHIVE — RLS Hardening                             (2026-07-23)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor
 -- (Dashboard → SQL Editor → New query → paste → Run).

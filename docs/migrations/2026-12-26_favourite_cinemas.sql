@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Favourite cinemas                           (2026-12-26)
+-- THE FRIENDS ARCHIVE — Favourite cinemas                          (2026-12-26)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor. Additive and idempotent,
 -- and safe before or after the deploy: until it has run nobody has favourites.

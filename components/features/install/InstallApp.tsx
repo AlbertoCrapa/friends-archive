@@ -30,7 +30,7 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
 };
 
 export const INSTALL_STEPS: Record<Platform, string[]> = {
-  chromium: ['Click the install icon at the right of the address bar.', 'Or open the ⋮ menu and choose Install The Friend Archive.', 'It opens in its own window, and lives in your dock or Start menu.'],
+  chromium: ['Click the install icon at the right of the address bar.', 'Or open the ⋮ menu and choose Install The Friends Archive.', 'It opens in its own window, and lives in your dock or Start menu.'],
   android: ['Open this page in Chrome.', 'Tap the ⋮ menu, then Install app or Add to Home screen.', 'The archive appears with your other apps.'],
   ios: ['Open this page in Safari.', 'Tap Share — the square with the arrow.', 'Choose Add to Home Screen, then Add.'],
   safari: ['Use Safari 17 or later on macOS Sonoma.', 'In the menu bar choose File, then Add to Dock.', 'It opens in its own window, like any app.'],
@@ -125,7 +125,7 @@ export function InstallDialog({ open, onOpenChange, platform }: { open: boolean;
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Install The Friend Archive</DialogTitle>
+          <DialogTitle>Install The Friends Archive</DialogTitle>
           <DialogDescription>It is a web app: installing it takes a few seconds and nothing is downloaded from a store.</DialogDescription>
         </DialogHeader>
 

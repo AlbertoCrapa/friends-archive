@@ -193,7 +193,7 @@ export async function newGames(): Promise<RailWork[]> {
 export async function trendingBooks(): Promise<RailWork[]> {
   const res = await fetchJson<{ works?: Array<{ key: string; title: string; cover_i?: number; first_publish_year?: number }> }>(
     `https://openlibrary.org/trending/weekly.json?limit=${RAIL + 6}`,
-    { 'User-Agent': 'TheFriendArchive/1.0 (home rails)' }, 8000, SIX_HOURS
+    { 'User-Agent': 'TheFriendsArchive/1.0 (home rails)' }, 8000, SIX_HOURS
   );
   return (res?.works ?? [])
     .filter((w) => w.cover_i && /^\/works\/OL\d+W$/.test(w.key))

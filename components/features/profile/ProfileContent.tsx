@@ -243,7 +243,7 @@ export function ProfileContent({
           Free &amp; open source
         </p>
         <p className="font-mono text-[11px]" style={{ color: '#52525b' }}>
-          The Friend Archive is a free hobby project — no paid plans, no commercial use intended.
+          The Friends Archive is a free hobby project — no paid plans, no commercial use intended.
         </p>
       </motion.div>
     </div>

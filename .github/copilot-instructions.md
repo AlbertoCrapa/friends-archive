@@ -1,4 +1,4 @@
-# The Friend Archive — Copilot Instructions
+# The Friends Archive — Copilot Instructions
 
 > **IMPORTANT:** Every GitHub Copilot session working on this project must read this file in full before suggesting any code. These instructions define the canonical architecture, naming rules, database schema, and business logic that all code in this repository must follow. If you are unsure whether a suggestion is consistent with these instructions, re-read the relevant section before proceeding.
 
@@ -6,12 +6,12 @@
 
 ## 1. Project Identity
 
-**Official name:** The Friend Archive  
+**Official name:** The Friends Archive  
 **Tagline:** Track together. Remember always.
 
-The name "The Friend Archive" must appear exactly as written — with correct capitalisation — in every place the application refers to itself: the browser `<title>` tag, all page headings, the README, every documentation file, any SEO metadata, and all marketing copy.
+The name "The Friends Archive" must appear exactly as written — with correct capitalisation — in every place the application refers to itself: the browser `<title>` tag, all page headings, the README, every documentation file, any SEO metadata, and all marketing copy.
 
-The previous name **"The Archive"** is legacy and must be removed wherever it appears. No variation (e.g. "Friend Archive", "Friends Archive", "the archive") is acceptable outside of prose.
+"Friends" is plural: it is the archive you make with your friends. The previous names **"The Archive"** and **"The Friend Archive"** are legacy and must be removed wherever they appear. No variation (e.g. "Friends Archive", "the archive") is acceptable outside of prose.
 
 ---
 
@@ -386,7 +386,7 @@ After updating, document the change at the bottom of this file with a date and a
 
 ## 21. Frontend Quality System (Mandatory)
 
-The Friend Archive frontend must follow the design and interaction rules below.
+The Friends Archive frontend must follow the design and interaction rules below.
 
 ### 21.1 Design Tokens (single source of truth)
 

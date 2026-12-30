@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Security hardening                          (2026-12-25)
+-- THE FRIENDS ARCHIVE — Security hardening                         (2026-12-25)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor. Idempotent. Touches no data.
 -- Works whether or not the 2026-12-10 migrations have been run.

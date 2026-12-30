@@ -4,7 +4,7 @@ import '@/components/micro/micro.css';
 import './ballot.css';
 
 export const metadata: Metadata = {
-  title: 'Ballot sheet | The Friend Archive',
+  title: 'Ballot sheet | The Friends Archive',
   description: 'The group queue, marked by hand: rate, triage and sort what six people are deciding to watch next.',
 };
 

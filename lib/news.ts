@@ -141,7 +141,7 @@ export async function news(): Promise<NewsItem[]> {
       // Not metered, not JSON: plain fetch on Next's shared cache, never throws.
       // One newsroom down is one newsroom missing, not an empty page.
       const xml = await fetch(url, {
-        headers: { 'User-Agent': 'TheFriendArchive/1.0 (news)' },
+        headers: { 'User-Agent': 'TheFriendsArchive/1.0 (news)' },
         signal: AbortSignal.timeout(5000),
         next: { revalidate: 1800 },
       })

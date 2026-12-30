@@ -124,7 +124,7 @@ export async function Header() {
         {/* One mark at every width: the rings are always there and the words
             step aside on a narrow bar, where the nav needs the room. Two
             different logos depending on the viewport is two logos. */}
-        <Link href="/dashboard" aria-label="The Friend Archive" className="shrink-0 leading-none">
+        <Link href="/dashboard" aria-label="The Friends Archive" className="shrink-0 leading-none">
           <Wordmark compact />
         </Link>
 

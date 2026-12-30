@@ -206,7 +206,7 @@ export function BallotSheet() {
     <div className="bl">
       <WarmTooltipGroup>
         <header className="bl-masthead">
-          <span className="bl-wordmark">The Friend Archive</span>
+          <span className="bl-wordmark">The Friends Archive</span>
           <div className="bl-masthead-meta">
             <span className="bl-label">Ballot 14</span>
             <span className="bl-label">6 members</span>

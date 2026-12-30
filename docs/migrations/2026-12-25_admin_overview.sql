@@ -1,5 +1,5 @@
 -- ============================================================================
--- THE FRIEND ARCHIVE — Admin overview                              (2026-12-25)
+-- THE FRIENDS ARCHIVE — Admin overview                             (2026-12-25)
 --
 -- Run this ENTIRE block in the Supabase SQL Editor. Idempotent, touches no data.
 -- Adds two READ-ONLY functions for /admin, callable by the service role alone:
