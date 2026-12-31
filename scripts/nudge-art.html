@@ -1,0 +1,39 @@
+<!doctype html><meta charset=utf-8><title>Nudge drawings</title>
+<!-- Source of public/nudges/*.webp. Open with ?k=for|together|swap|forgotten&t=<tone> (a strip, 300x148) or ?i=<kind> (a tile, 72x72)
+     in headless Chrome with a transparent background at 3x, then save as WebP. The poster is not here: the app lays it underneath. -->
+<style>body{margin:0;background:transparent}svg{display:block}</style><body><script>
+let n=0
+// a flat shape and one shade over it, with only a breath of grain
+const sp=(d,[base,shade],g,tr='')=>{const i=++n;return `<defs><linearGradient id=g${i} gradientUnits=userSpaceOnUse x1=${g[0]} y1=${g[1]} x2=${g[2]} y2=${g[3]}><stop offset=0 stop-color="${shade}" stop-opacity=.95 /><stop offset=1 stop-color="${shade}" stop-opacity=0 /></linearGradient><clipPath id=c${i}><path d="${d}"/></clipPath>
+<filter id=f${i} filterUnits=userSpaceOnUse x=-300 y=-160 width=700 height=420 color-interpolation-filters=sRGB><feTurbulence type=fractalNoise baseFrequency=1.9 numOctaves=2 seed=${i} /><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.3" result=m /><feComposite in=SourceGraphic in2=m operator=arithmetic k1=.62 k2=.6 k3=0 k4=0 /></filter></defs>
+<g transform="${tr}"><path d="${d}" fill="${base}"/><g clip-path=url(#c${i})><g filter=url(#f${i})><path d="${d}" fill="url(#g${i})"/></g></g></g>`}
+const circ=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`
+const os=(h,tr)=>`<g filter=url(#os) transform="${tr}">${h}</g>`
+const flip='matrix(-1 0 0 1 0 0)'
+const rp=(p,r)=>p.map((q,i)=>{const a=p[(i+p.length-1)%p.length],b=p[(i+1)%p.length],to=t=>{const l=Math.hypot(t[0]-q[0],t[1]-q[1]),k=Math.min(r,l/2)/l;return[q[0]+(t[0]-q[0])*k,q[1]+(t[1]-q[1])*k]};return(i?'L':'M')+to(a)+'Q'+q+' '+to(b)}).join('')+'Z'
+const arrow=rp([[-30,-20],[4,-20],[4,-32],[31,-12],[4,8],[4,-4],[-30,-4]],5)
+const LOBE='M2 0C-8-23-33-41-57-37C-74-32-76 22-59 33C-39 43-8 23 2 0Z'
+const bow1=a=>sp(LOBE,a,[4,0,-60,-13])+sp(LOBE,a,[4,0,-60,-13],flip)+sp(rp([[-10,-11],[10,-11],[10,12],[-10,12]],8),a,[9,16,-6,-8])
+let sd=7;const R=()=>(sd=(sd*16807)%2147483647)/2147483647
+const pk=(x,y,k,c,dot)=>{const a0=R()*6.3,m=4+(R()*2|0);let d=circ(0,0,6.2);for(let i=0;i<m;i++){const a=a0+i*6.283/m+(R()-.5)*.5,q=5.2+R()*2;d+=circ(+(Math.cos(a)*q).toFixed(1),+(Math.sin(a)*q).toFixed(1),+(3.6+R()*2).toFixed(1))}
+ return `<g transform="translate(${x} ${y}) scale(${k})">${sp(d,c,[8,13,-3,-7])}${dot?`<ellipse cx=1 cy=1 rx=2 ry=1.5 fill="${c[1]}" opacity=.75 />`:''}</g>`}
+// round bucket seen a little from above: curved lip and foot, stripes that narrow towards the sides
+const tub=(p,h)=>{const T=40,F=31,A=[-90,-52,-21,8,40,90].map(a=>Math.sin(a*Math.PI/180)),top=x=>6*Math.sqrt(Math.max(0,1-x*x)),foot=x=>h+5*Math.sqrt(Math.max(0,1-x*x));let s=''
+ for(let i=0;i<A.length-1;i++){const a=A[i],b=A[i+1],m=(a+b)/2;s+=sp(`M${a*T} ${top(a)}Q${m*T} ${top(m)+.6} ${b*T} ${top(b)}L${b*F} ${foot(b)}Q${m*F} ${foot(m)+.6} ${a*F} ${foot(a)}Z`,i%2?p.c:p.b,[46,h*.75,-6,h*.1])}
+ return s+`<path d="M-40 0C-36 8 36 8 40 0" fill=none stroke="${p.c[0]}" stroke-width=2.6 stroke-linecap=round />`}
+const pile=(p,rows)=>rows.map(([y,xs],r)=>xs.map((x,i)=>pk(x+(R()-.5)*3,y+(R()-.5)*4,1+R()*.14,p.c,(i+r)%3==1)).join('')).join('')
+
+const FX=`<filter id=os x=-30% y=-30% width=160% height=170%><feDropShadow dx=0 dy=3 stdDeviation=3 flood-opacity=.34 /></filter><filter id=ms x=-30% y=-30% width=160% height=170%><feDropShadow dx=0 dy=2 stdDeviation=3 flood-opacity=.14 /></filter>`
+const TONES={plum:[['#ffa48f','#c23a62'],['#ffd98a','#c47a3a']],green:[['#a5f0cf','#2a8f7c'],['#ffd98a','#c47a3a']],gold:[['#ffd98a','#c9722f'],['#ff9d7a','#b0432f']],sea:[['#9fdcff','#2f78b8'],['#ffe0a0','#cf8440']],rose:[['#ffb3cf','#c93a78'],['#ffe0b0','#d0784a']]}
+const P={b:['#ff5f48','#8e1b2f'],c:['#fff0d2','#d98544']},MOON='M0-22A22 22 0 1 0 22 8A18 18 0 0 1 0-22Z',Y=['#ffe4a3','#c8803f']
+const under=(x,y,w,r,h)=>`<clipPath id=pc><rect width=${w} height=${w*1.5} rx=7 /></clipPath><g transform="translate(${x} ${y}) rotate(${r} ${w/2} ${w*.75})"><g clip-path=url(#pc)>${h}</g></g>`
+const popcorn=(tall=96)=>{sd=11;const back=pile(P,[[-43,[5]],[-34,[-6,13]],[-25,[-19,-3,14,25]],[-15,[-29,-13,3,18,32]],[-5,[-36,-22,-7,9,24,37]]]),front=pile(P,[[4,[-30,-12,8,28]]])+pk(-3,12,.95,P.c,1);return back+tub(P,tall)+front}
+const ART={
+ for:([a])=>under(162,12,86,5,sp('M55-5H66V140H55Z',a,[60,26,60,112]))+os(bow1(a),'translate(226 36) rotate(5) scale(.62)'),
+ together:()=>os(popcorn(),'translate(129 60) rotate(-7)'),
+ swap:([a,b])=>os(sp(arrow,a,[-34,-12,14,-12]),'translate(166 71)')+os(sp(arrow,b,[-34,-12,14,-12]),'translate(166 79) rotate(180)'),
+ forgotten:()=>sp('M-20 160C60 146 96 112 150 112S236 138 310 92V160Z',['#7089ea','#222c6e'],[150,166,176,104])+sp('M60 160C110 150 140 134 190 134S260 146 310 124V160Z',['#3f52b4','#141a48'],[190,160,200,126])+`<g filter=url(#ms) transform="translate(258 38)">${sp(MOON,Y,[-10,24,4,-14])}</g>`}
+const TILE={for:()=>os(bow1(TONES.plum[0]),'translate(36 36) rotate(-6) scale(.5)'),together:()=>os(popcorn(72),'translate(37 31) rotate(-6) scale(.46)'),swap:()=>os(sp(arrow,TONES.green[0],[-34,-12,14,-12]),'translate(36 34) scale(.86)')+os(sp(arrow,TONES.green[1],[-34,-12,14,-12]),'translate(36 40) rotate(180) scale(.86)'),forgotten:()=>`<g filter=url(#ms) transform="translate(34 38)">${sp(MOON,Y,[-10,24,4,-14])}</g>`}
+const q=new URLSearchParams(location.search),tile=q.get('i'),[w,h]=tile?[72,72]:[300,148]
+document.body.innerHTML=`<svg width=${w} height=${h} viewBox="0 0 ${w} ${h}">${FX}${tile?TILE[tile]():ART[q.get('k')](TONES[q.get('t')||'plum'])}</svg>`
+</script>

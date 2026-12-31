@@ -132,6 +132,9 @@ export async function Header() {
           <Link href="/dashboard" prefetch className="hidden sm:inline-flex">
             <Button variant="ghost" size="sm">Home</Button>
           </Link>
+          <Link href="/search" className="hidden sm:inline-flex">
+            <Button variant="ghost" size="sm">Search</Button>
+          </Link>
           <Link href="/news" prefetch className="hidden sm:inline-flex">
             <Button variant="ghost" size="sm">News</Button>
           </Link>
@@ -139,7 +142,7 @@ export async function Header() {
             <Button variant="ghost" size="sm">Cinemas</Button>
           </Link>
 
-          {user && <JoinRequestsBell requests={pendingRequests} accepted={acceptedRequests} activity={activity} />}
+          {user && <JoinRequestsBell userId={user.id} requests={pendingRequests} accepted={acceptedRequests} activity={activity} />}
 
           {user ? (
             <DropdownMenu>

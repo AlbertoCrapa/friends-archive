@@ -15,7 +15,7 @@ const VALID_TYPES: MediaType[] = ['movie', 'tv_series', 'book', 'video_game'];
 
 /** Typing is debounced on the client; an import does one search per title. RAWG's
  *  key is 20,000 calls a month for everyone, so a loop must not get through. */
-const overBudget = rateGuard(120, 60_000);
+const overBudget = rateGuard(120, 60_000, 1500);
 
 export async function GET(request: Request) {
   // Require an authenticated session so our provider keys aren't an open proxy.

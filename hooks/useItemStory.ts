@@ -174,8 +174,10 @@ export type StoryState = 'none' | 'loading' | 'ready' | 'unavailable';
  * actually open, so scrolling a list of sixty rows never reaches the network.
  */
 export function useItemStory(externalId: string | null, enabled: boolean) {
-  const [story, setStory] = useState<ItemStory | null>(null);
-  const [state, setState] = useState<StoryState>('none');
+  // Known already: there from the first paint, so a sheet you come back to does not grow.
+  const [first] = useState(() => (enabled && externalId ? memory.get(externalId) : undefined));
+  const [story, setStory] = useState<ItemStory | null>(first?.story ?? null);
+  const [state, setState] = useState<StoryState>(first ? (first.story ? 'ready' : 'unavailable') : 'none');
 
   useEffect(() => {
     if (!enabled || !externalId) return;

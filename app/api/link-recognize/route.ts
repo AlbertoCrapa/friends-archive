@@ -21,7 +21,7 @@ import { pickBest } from '@/lib/providers/pickBest';
 import { rateGuard } from '@/lib/rateGuard';
 
 /** Gemini's free tier is a small daily count shared by the whole app. */
-const overBudget = rateGuard(8, 60_000);
+const overBudget = rateGuard(8, 60_000, 60);
 
 export async function GET(request: Request) {
   const user = await getUser();

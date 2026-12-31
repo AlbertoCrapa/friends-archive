@@ -7,7 +7,7 @@ import { getUser } from '@/lib/supabase/server';
 import { cinemasNear } from '@/lib/cinemas';
 import { rateGuard } from '@/lib/rateGuard';
 
-const overBudget = rateGuard(30, 60_000);
+const overBudget = rateGuard(30, 60_000, 200);
 
 export async function GET(request: Request) {
   const user = await getUser();

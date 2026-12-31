@@ -12,7 +12,7 @@ import { rateGuard } from '@/lib/rateGuard';
 import { LINES_PER_CHUNK, MAX_CHUNK_CHARS, MAX_LINE_CHARS, sanitizeAiRows } from '@/lib/smartImport';
 
 /** Gemini free tier is ~15 requests a minute for the whole app; one member gets 10. */
-const overBudget = rateGuard(10, 60_000);
+const overBudget = rateGuard(10, 60_000, 150);
 
 export async function POST(request: Request) {
   const user = await getUser();

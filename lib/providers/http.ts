@@ -9,9 +9,11 @@
 // ============================================
 
 import { providerForUrl, endpointLabel } from '@/lib/usage/providers';
-import { recordApiCall } from '@/lib/usage/record';
+import { quotaUsed, recordApiCall } from '@/lib/usage/record';
 
 const DEFAULT_TIMEOUT_MS = 3000;
+/** Past this much of a quota nobody calls that provider any more, whatever the feature. */
+const QUOTA_STOP = 0.95;
 
 /**
  * Fetch JSON with a hard timeout. Returns null on any failure (timeout, non-2xx,
@@ -34,11 +36,12 @@ export async function fetchJson<T>(
   revalidateSeconds: number = 3600,
   body?: unknown
 ): Promise<T | null> {
+  // Metered providers only: image CDNs and anything unrecognised are null.
+  // ponytail: this also hides answers Next has cached, which fetch cannot tell us beforehand.
+  const provider = providerForUrl(url);
+  if (provider && ((await quotaUsed(provider)) ?? 0) >= QUOTA_STOP) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  // Metered providers only. Image CDNs and anything unrecognised return null
-  // here and skip the bookkeeping entirely.
-  const provider = providerForUrl(url);
   const startedAt = Date.now();
   let status: number | null = null;
   let ok = false;

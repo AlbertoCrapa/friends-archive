@@ -40,7 +40,7 @@ import { getExternalStory } from '@/lib/providers';
 import { rateGuard } from '@/lib/rateGuard';
 
 /** The shared fetch cache absorbs repeats; this stops a client hammering MISSES. */
-const overBudget = rateGuard(40, 60_000);
+const overBudget = rateGuard(40, 60_000, 1000);
 
 export async function GET(request: Request) {
   const user = await getUser();

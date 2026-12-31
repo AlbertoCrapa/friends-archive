@@ -49,7 +49,7 @@ export function NearbyCinemas() {
           Find the cinemas around you and what they’re showing
         </Link>
       ) : (
-        <ul className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="-mx-6 flex snap-x snap-mandatory gap-3 swipe-row overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {cinemas.map((c) => (
             <li key={c.id} className="w-64 shrink-0 snap-start">
               <CinemaCard cinema={c} favourite={favourites.has(c.id)} />

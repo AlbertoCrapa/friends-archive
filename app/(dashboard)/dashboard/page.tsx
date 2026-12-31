@@ -3,6 +3,8 @@ import type { Group, GroupRole, MediaType } from '@/types';
 import { HomeGroups } from '@/components/features/home/HomeGroups';
 import { InstallCard } from '@/components/features/install/InstallApp';
 import { OfflineBadge } from '@/components/features/groups/OfflineApp';
+import { NudgeReminders } from '@/components/features/nudges/NudgeInbox';
+import { SearchDoor } from '@/components/features/search/SearchDoor';
 import { Rail } from '@/components/features/home/Rail';
 import { NearbyCinemas } from '@/components/features/home/NearbyCinemas';
 import { Suspense, type ComponentProps } from 'react';
@@ -112,14 +114,12 @@ export default async function DashboardPage() {
       {/* Offline here too: the installed app opens on this page. */}
       <OfflineBadge />
       <InstallCard />
+      <SearchDoor />
+      <NudgeReminders />
       <LiveRail title="In cinemas now" subtitle="Tap a film for showtimes near you" works={cinema} variant="feature" inCinemas {...rail} />
       <HomeGroups groups={groups} pending={pendingGroups} atLimit={atLimit} />
       <Suspense fallback={null}>
         <HomeTonight groups={railGroups} />
-      </Suspense>
-      {/* Streams in: a slow newsroom must not hold up Home. */}
-      <Suspense fallback={<HomeNewsSkeleton />}>
-        <HomeNews />
       </Suspense>
       <LiveRail title="New on streaming" subtitle="Released in the last months, streaming in Italy" works={streaming} {...rail} />
       <LiveRail title="Coming to cinemas" subtitle="Release dates in Italy" works={soon} dated {...rail} />
@@ -129,6 +129,10 @@ export default async function DashboardPage() {
       </Suspense>
       <NearbyCinemas />
       <LiveRail title="Top 10 series this week" works={series} variant="ranked" {...rail} />
+      {/* Streams in: a slow newsroom must not hold up Home. */}
+      <Suspense fallback={<HomeNewsSkeleton />}>
+        <HomeNews />
+      </Suspense>
       <LiveRail title="New games" subtitle="Out in the last two months" works={games} variant="wide" {...rail} />
       <LiveRail title="Books people are reading" works={books} variant="book" {...rail} />
       {/* The anchor sits outside the Suspense, so /discover links find it at once. */}

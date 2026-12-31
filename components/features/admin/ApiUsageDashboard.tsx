@@ -1,16 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { useMemo } from 'react';
+import Link from 'next/link';
 import { ExternalLink, KeyRound, TriangleAlert } from 'lucide-react';
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '@/components/ui/chart';
+import type { ChartConfig } from '@/components/ui/chart';
 import { Badge } from '@/components/ui/badge';
-import { cn, formatRelativeDate } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { ProviderUsage, UsageReport } from '@/lib/usage/query';
 
 /**
@@ -19,7 +14,7 @@ import type { ProviderUsage, UsageReport } from '@/lib/usage/query';
  * Open Library the books — so each provider wears the hue its own media type
  * already wears on the archive charts.
  */
-const PROVIDER_CONFIG: ChartConfig = {
+export const PROVIDER_CONFIG: ChartConfig = {
   tmdb: { label: 'TMDB', color: 'var(--chart-movie)' },
   rawg: { label: 'RAWG', color: 'var(--chart-video_game)' },
   openlibrary: { label: 'Open Library', color: 'var(--chart-book)' },
@@ -40,8 +35,6 @@ function toneFor(percent: number | null): 'calm' | 'warn' | 'danger' {
 }
 
 export function ApiUsageDashboard({ report }: { report: UsageReport }) {
-  const [focus, setFocus] = useState<string | null>(null);
-
   // Something worth putting at the top of the page: the single provider
   // closest to its own ceiling. That is the only number that ever needs
   // acting on, and it should not have to be found by reading three cards.
@@ -51,8 +44,6 @@ export function ApiUsageDashboard({ report }: { report: UsageReport }) {
     return gauged.reduce((worst, p) => (p.percent! > worst.percent! ? p : worst));
   }, [report.providers]);
 
-  const anyTraffic = report.providers.some((p) => p.upstream30d > 0);
-
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -60,15 +51,15 @@ export function ApiUsageDashboard({ report }: { report: UsageReport }) {
           <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-stone-50">
             API usage
           </h2>
-          <p className="mt-1 max-w-2xl text-[13px] leading-snug text-stone-500">
+          <p className="mt-1 max-w-2xl text-[13px] leading-snug text-stone-400">
             Every call this app makes to an outside provider, counted where it
             leaves us. The provider&apos;s own dashboard is still the billing
-            truth — this is the part they can&apos;t tell you: which of our
+            truth. This is the part they can&apos;t tell you: which of our
             calls, on which day, and what the cache saved.
           </p>
         </div>
-        <p className="text-[12px] text-stone-600">
-          Read {formatRelativeDate(report.generatedAt).toLowerCase()} · last 30 days
+        <p className="text-[12px] text-stone-400">
+          Read at {report.generatedAt.slice(11, 16)} UTC
         </p>
       </header>
 
@@ -92,174 +83,13 @@ export function ApiUsageDashboard({ report }: { report: UsageReport }) {
         </Notice>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {/* One row on a phone: five cards on top of each other hid everything below. */}
+      <div className="swipe-row -mx-6 flex scroll-px-6 gap-3 overflow-x-auto px-6 pb-1 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 xl:grid-cols-3">
         {report.providers.map((provider) => (
           <ProviderCard key={provider.id} provider={provider} />
         ))}
       </div>
 
-      <Panel
-        title="Calls that reached a provider"
-        caption="Per day, per provider. Cache hits are left out — this is the line that spends quota."
-      >
-        {anyTraffic ? (
-          <ChartContainer
-            config={PROVIDER_CONFIG}
-            style={{ height: 260 }}
-            className="mt-1"
-          >
-            <AreaChart data={report.days} margin={{ left: -18, right: 6, top: 6 }}>
-              <defs>
-                {Object.keys(PROVIDER_CONFIG).map((key) => (
-                  <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={`var(--color-${key})`} stopOpacity={0.45} />
-                    <stop offset="100%" stopColor={`var(--color-${key})`} stopOpacity={0.04} />
-                  </linearGradient>
-                ))}
-              </defs>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                dataKey="label"
-                tickLine={false}
-                axisLine={false}
-                // Thirty labels don't fit; every fifth day is enough to read
-                // the shape and still know where you are.
-                interval={4}
-                tickMargin={8}
-              />
-              <YAxis tickLine={false} axisLine={false} width={46} allowDecimals={false} />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              {(['tmdb', 'rawg', 'openlibrary', 'gemini', 'omdb'] as const).map((key) => (
-                <Area
-                  key={key}
-                  type="monotone"
-                  dataKey={key}
-                  stackId="calls"
-                  stroke={`var(--color-${key})`}
-                  fill={`url(#fill-${key})`}
-                  strokeWidth={1.5}
-                  isAnimationActive={false}
-                />
-              ))}
-            </AreaChart>
-          </ChartContainer>
-        ) : (
-          <p className="py-10 text-center text-[13px] text-stone-500">
-            No provider call has been recorded yet. Search for a film or a game
-            and this fills in.
-          </p>
-        )}
-      </Panel>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="What spends it"
-          caption="The last 30 days by call shape. When a total jumps, this says which call did it."
-        >
-          <div className="-mx-1 overflow-x-auto">
-            <table className="w-full min-w-[420px] text-[13px]">
-              <thead>
-                <tr className="text-left text-[11.5px] uppercase tracking-wide text-stone-600">
-                  <th className="px-1 pb-2 font-medium">Endpoint</th>
-                  <th className="px-1 pb-2 text-right font-medium">Upstream</th>
-                  <th className="px-1 pb-2 text-right font-medium">Cached</th>
-                  <th className="px-1 pb-2 text-right font-medium">Failed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.providers.flatMap((provider) =>
-                  provider.endpoints.map((row) => (
-                    <tr
-                      key={`${provider.id}:${row.endpoint}`}
-                      onMouseEnter={() => setFocus(provider.id)}
-                      onMouseLeave={() => setFocus(null)}
-                      className={cn(
-                        'border-t border-white/[0.05] transition-colors',
-                        focus === provider.id && 'bg-white/[0.03]',
-                      )}
-                    >
-                      <td className="px-1 py-2">
-                        <span className="flex items-center gap-2">
-                          <span
-                            aria-hidden
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ background: PROVIDER_CONFIG[provider.id]?.color }}
-                          />
-                          <span className="truncate font-mono text-[12px] text-stone-300">
-                            {row.endpoint}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-1 py-2 text-right tabular-nums text-stone-200">
-                        {row.upstream.toLocaleString('en-GB')}
-                      </td>
-                      <td className="px-1 py-2 text-right tabular-nums text-stone-500">
-                        {(row.calls - row.upstream).toLocaleString('en-GB')}
-                      </td>
-                      <td
-                        className={cn(
-                          'px-1 py-2 text-right tabular-nums',
-                          row.errors > 0 ? 'text-red-300' : 'text-stone-600',
-                        )}
-                      >
-                        {row.errors}
-                      </td>
-                    </tr>
-                  )),
-                )}
-                {report.providers.every((p) => p.endpoints.length === 0) && (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-stone-500">
-                      Nothing recorded in the last 30 days.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-
-        <Panel
-          title="What came back wrong"
-          caption="The most recent failures — a timeout, a refusal, a throttle. An empty list here is the good outcome."
-        >
-          {report.failures.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-stone-500">
-              No failed provider call on record.
-            </p>
-          ) : (
-            <ul className="divide-y divide-white/[0.05]">
-              {report.failures.map((failure, index) => (
-                <li
-                  key={`${failure.created_at}-${index}`}
-                  className="flex items-center justify-between gap-3 py-2"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ background: PROVIDER_CONFIG[failure.provider]?.color }}
-                    />
-                    <span className="truncate font-mono text-[12px] text-stone-300">
-                      {failure.endpoint}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2 text-[12px]">
-                    <span className="text-red-300">
-                      {/* No status at all means nothing ever came back — the
-                          3s timeout fired, or the host never answered. */}
-                      {failure.status ?? `timeout ${failure.duration_ms}ms`}
-                    </span>
-                    <span className="text-stone-600">
-                      {formatRelativeDate(failure.created_at).toLowerCase()}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
     </div>
   );
 }
@@ -273,13 +103,13 @@ function ProviderCard({ provider }: { provider: ProviderUsage }) {
   const savedShare = total > 0 ? Math.round((provider.cached30d / total) * 100) : 0;
 
   return (
-    <section className="flex flex-col rounded-[var(--radius-lg)] border border-white/[0.07] bg-stone-900 p-4">
+    <section className="flex w-[17.5rem] shrink-0 flex-col rounded-[var(--radius-lg)] border border-white/[0.07] bg-stone-900 p-4 md:w-auto">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="text-[14px] font-semibold tracking-[-0.015em] text-stone-100">
             {provider.label}
           </h3>
-          <p className="mt-0.5 text-[12px] text-stone-500">
+          <p className="mt-0.5 text-[12px] text-stone-400">
             {provider.quota ? provider.quota.label : 'No published cap'}
           </p>
         </div>
@@ -308,7 +138,7 @@ function ProviderCard({ provider }: { provider: ProviderUsage }) {
         </span>
         <span className="text-[13px] text-stone-400">
           {provider.quota
-            ? `of ${provider.quota.calls.toLocaleString('en-GB')} this ${provider.quota.per}`
+            ? `of ${provider.quota.calls.toLocaleString('en-GB')} ${provider.quota.per === 'day' ? 'today' : 'this month'}`
             : `calls this month`}
         </span>
       </p>
@@ -352,19 +182,37 @@ function ProviderCard({ provider }: { provider: ProviderUsage }) {
         />
       </dl>
 
-      <p className="mt-3 text-[12px] leading-snug text-stone-500">{provider.note}</p>
+      {provider.projected !== null && provider.quota?.per !== 'day' && (
+        <p className="mt-3 text-[13px] leading-snug text-stone-300">
+          About{' '}
+          <span className={cn('font-semibold tabular-nums', provider.quota?.per === 'month' && provider.projected > provider.quota.calls && 'text-warn-300')}>
+            {provider.projected.toLocaleString('en-GB')}
+          </span>{' '}
+          calls by the end of the month. An estimate from the last 7 days.
+        </p>
+      )}
+      {provider.quota?.per === 'day' && provider.peak && (
+        <p className="mt-3 text-[13px] leading-snug text-stone-300">
+          Busiest day: {provider.peak.calls.toLocaleString('en-GB')} on {shortDay(provider.peak.day)},{' '}
+          {provider.peak.calls * 100 < provider.quota.calls ? 'under 1' : Math.round((provider.peak.calls / provider.quota.calls) * 100)}% of a day&apos;s quota.
+        </p>
+      )}
 
-      <a
-        href={provider.dashboardUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] text-stone-400 transition-colors hover:text-amber-300"
-      >
-        Their dashboard <ExternalLink className="size-3" aria-hidden />
-      </a>
+      <p className="mt-3 text-[12px] leading-snug text-stone-400">{provider.note}</p>
+
+      <p className="mt-auto flex flex-wrap gap-x-4 pt-3 text-[13px] text-stone-300">
+        <Link href={`/admin?provider=${provider.id}#calls`} className="inline-flex min-h-11 items-center hover:text-stone-50 hover:underline sm:min-h-6">
+          See its calls
+        </Link>
+        <a href={provider.dashboardUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 hover:text-stone-50 hover:underline sm:min-h-6">
+          Their dashboard <ExternalLink className="size-3" aria-hidden />
+        </a>
+      </p>
     </section>
   );
 }
+
+const shortDay = (day: string) => new Date(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function Stat({
   label,
@@ -379,7 +227,7 @@ function Stat({
 }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-wide text-stone-600">{label}</dt>
+      <dt className="text-[12px] text-stone-400">{label}</dt>
       <dd
         className={cn(
           'mt-0.5 text-[15px] font-medium tabular-nums',
@@ -387,7 +235,7 @@ function Stat({
         )}
       >
         {value}
-        {hint && <span className="ml-1 text-[11.5px] text-stone-600">{hint}</span>}
+        {hint && <span className="ml-1 text-[11.5px] text-stone-400">{hint}</span>}
       </dd>
     </div>
   );
@@ -449,7 +297,7 @@ function Notice({
   );
 }
 
-function Panel({
+export function Panel({
   title,
   caption,
   children,
@@ -461,7 +309,7 @@ function Panel({
   return (
     <section className="rounded-[var(--radius-lg)] border border-white/[0.07] bg-stone-900 p-4">
       <h3 className="text-[14px] font-semibold tracking-[-0.015em] text-stone-100">{title}</h3>
-      <p className="mb-3 mt-0.5 text-[12.5px] leading-snug text-stone-500">{caption}</p>
+      <p className="mb-3 mt-0.5 text-[12.5px] leading-snug text-stone-400">{caption}</p>
       {children}
     </section>
   );

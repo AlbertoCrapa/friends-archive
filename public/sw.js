@@ -21,7 +21,7 @@ const DATA = 'fa-data';
 const IMAGES = 'fa-posters';
 const EXTRA = 'fa-extra';
 /** The signed-in sections: everything a member can reach from the tabs. */
-const SECTION = /^\/(dashboard|groups|news|cinemas|people|profile)(\/|$)/;
+const SECTION = /^\/(dashboard|search|groups|news|cinemas|people|profile)(\/|$)/;
 const API = ['/api/external-details', '/api/item-story', '/api/ratings', '/api/cinemas', '/api/showtimes'];
 // Same list as PROVIDER_IMAGE_HOSTS in lib/utils.ts. All three let us read the
 // picture (CORS), so a copy costs its real size, some 50 KB.

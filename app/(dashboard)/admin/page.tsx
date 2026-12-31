@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { requireAdmin } from '@/lib/admin';
+import { parseFilters } from '@/lib/usage/stats';
 import { ADMIN_TABS, AdminPage, type AdminTab } from '@/components/features/admin/AdminPage';
 
 export const metadata = { title: 'Admin' };
@@ -12,8 +13,9 @@ export const dynamic = 'force-dynamic';
  * would have got if the route didn't exist. The gate is ADMIN_EMAILS
  * (lib/admin.ts).
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!(await requireAdmin())) notFound();
-  const { tab } = await searchParams;
-  return <AdminPage tab={tab && Object.hasOwn(ADMIN_TABS, tab) ? (tab as AdminTab) : 'overview'} />;
+  const params = await searchParams;
+  const { tab } = params;
+  return <AdminPage tab={typeof tab === 'string' && Object.hasOwn(ADMIN_TABS, tab) ? (tab as AdminTab) : 'usage'} filters={parseFilters(params)} />;
 }

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Check, Film, Shuffle, Tv } from 'lucide-react';
-import { GlideSelect } from '@/components/micro/GlideSelect';
 import { RubberSegment } from '@/components/micro/RubberSegment';
 import { Button } from '@/components/ui/button';
 import { getStory } from '@/hooks/useItemStory';
@@ -19,12 +18,10 @@ export interface TonightProps {
   onOpen?: (id: string) => void;
 }
 
-const SERVICE_OPTIONS = [{ value: '', label: 'Any' }, ...SERVICES.map((s) => ({ value: s.label, label: s.label }))];
-
 const KINDS = [{ value: '', label: 'Any' }, { value: 'movie', label: 'Movies' }, { value: 'tv_series', label: 'Series' }];
 
 /** A swipeable row on a phone, five across where there is room. */
-const ROW = '-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden';
+const ROW = 'swipe-row -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden';
 
 /** What you feel like, who is here, how long, on what: five titles from the group's own list. */
 export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) {
@@ -32,7 +29,7 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
   const [genres, setGenres] = useState<string[]>([]);
   const [away, setAway] = useState<string[]>([]);
   const [short, setShort] = useState(false);
-  const [service, setService] = useState<string | null>(null);
+  const [services, setServices] = useState<string[]>([]);
   // Five others every day, from among the longest waiting; Shuffle moves on from there.
   const [turn, setTurn] = useState(0);
   const [day] = useState(() => Math.floor(Date.now() / 86_400_000));
@@ -44,7 +41,7 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
   const offered = useMemo(() => GENRES.map((g) => g.label).filter((g) => items.some((i) => i.genres?.includes(g))), [items]);
   const mixed = useMemo(() => new Set(items.map((i) => i.type)).size > 1, [items]);
   const start = all.length ? (day * SHOWN) % Math.min(all.length, CHECKED) : 0;
-  const filtering = short || service !== null;
+  const filtering = short || services.length > 0;
   const window_ = rotate(all, start + turn * SHOWN).slice(0, filtering ? CHECKED : SHOWN);
 
   // Runtime and streaming, only for what is on the table. Cached a week on the device.
@@ -60,7 +57,7 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
   }, [missing]);
 
   const checking = filtering && missing !== '';
-  const { picks, unknown } = pick(window_, stories, { short, service });
+  const { picks, unknown } = pick(window_, stories, { short, services });
 
   return (
     <div className="space-y-4">
@@ -74,7 +71,7 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
               </div>
             )}
             {offered.length > 1 && (
-              <div role="group" aria-label="Genre" className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:m-0 sm:contents [&::-webkit-scrollbar]:hidden">
+              <div role="group" aria-label="Genre" className="swipe-row -mx-4 -my-1 flex scroll-px-4 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:m-0 sm:contents [&::-webkit-scrollbar]:hidden">
                 {offered.map((g) => (
                   <Toggle
                     key={g}
@@ -111,12 +108,12 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
           </div>
         ) : (
           <ul className={ROW}>
-            {picks.map((item) => <li key={item.id} className="w-32 min-w-0 shrink-0 snap-start sm:w-auto"><Pick item={item} story={item.external_id ? stories.get(item.external_id) : null} by={members.find((m) => m.id === item.added_by)?.nickname} groupId={groupId} onOpen={onOpen} /></li>)}
+            {picks.map((item) => <li key={item.id} className="w-32 min-w-0 shrink-0 snap-start sm:w-auto"><Pick item={item} story={item.external_id ? stories.get(item.external_id) : null} by={members.find((m) => m.id === item.added_by)?.nickname} groupId={groupId} services={services} onOpen={onOpen} /></li>)}
           </ul>
         )}
         {!checking && unknown > 0 && (
           <p className="mt-3 text-[13px] text-stone-400">
-            {unknown} {unknown === 1 ? 'title was' : 'titles were'} left out: no {service ? 'streaming' : 'runtime'}{short && service ? ' or runtime' : ''} information.
+            {unknown} {unknown === 1 ? 'title was' : 'titles were'} left out: no {services.length ? 'streaming' : 'runtime'}{short && services.length ? ' or runtime' : ''} information.
           </p>
         )}
       </div>
@@ -125,9 +122,18 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
           {untagged} {untagged === 1 ? 'title has' : 'titles have'} no genre, so {untagged === 1 ? 'it was' : 'they were'} left out.
         </p>
       )}
-      {service && !checking && picks.length > 0 && <p className="text-xs text-stone-400">Streaming in Italy, from JustWatch.</p>}
+      {services.length > 0 && !checking && picks.length > 0 && <p className="text-xs text-stone-400">Streaming in Italy, from JustWatch.</p>}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-4">
+      <div className="space-y-3 border-t border-white/[0.07] pt-4">
+      <div role="group" aria-label="Your streaming services" className="flex flex-wrap items-center gap-2">
+        <span className="w-full text-[13px] text-stone-300 sm:mr-1 sm:w-auto" aria-hidden>Streaming on</span>
+        {SERVICES.map(({ label }) => (
+          <Toggle key={label} on={services.includes(label)} onClick={() => { setTurn(0); setServices((prev) => (prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label])); }}>
+            {label}
+          </Toggle>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {members.length > 1 && (
           <div role="group" aria-label="Who's watching?" className="flex max-w-full flex-wrap items-center gap-2">
             <span className="w-full text-[13px] text-stone-300 sm:mr-1 sm:w-auto" aria-hidden>Who&rsquo;s watching?</span>
@@ -140,18 +146,12 @@ export function TonightPicks({ groupId, items, members, onOpen }: TonightProps) 
         )}
         {members.length > 1 && <span className="hidden h-5 w-px bg-stone-800 sm:block" aria-hidden />}
         <Toggle on={short} onClick={() => { setTurn(0); setShort(!short); }}>Under 2 hours</Toggle>
-        <GlideSelect
-          label="Service"
-          className="mi-select-touch"
-          value={service ?? ''}
-          onChange={(next) => { setTurn(0); setService(next || null); }}
-          options={SERVICE_OPTIONS}
-        />
         {all.length > SHOWN && (
           <Button variant="outline" size="sm" className="gap-1.5 sm:ml-auto" onClick={() => setTurn(turn + 1)}>
             <Shuffle className="h-3.5 w-3.5" aria-hidden /> Suggest others
           </Button>
         )}
+      </div>
       </div>
     </div>
   );
@@ -167,11 +167,12 @@ function Toggle({ on, disabled, onClick, children }: { on: boolean; disabled?: b
   );
 }
 
-function Pick({ item, story, by, groupId, onOpen }: { item: TonightItem; story: ItemStory | null | undefined; by?: string; groupId: string; onOpen?: (id: string) => void }) {
+function Pick({ item, story, by, groupId, services, onOpen }: { item: TonightItem; story: ItemStory | null | undefined; by?: string; groupId: string; services: string[]; onOpen?: (id: string) => void }) {
   const src = safeImageUrl(item.image_url);
   const Icon = item.type === 'movie' ? Film : Tv;
+  const on = streamsOn(story);
   // A series' total would read as tonight's cost, so it says what it is instead.
-  const facts = [item.type === 'movie' ? formatMinutes(item.minutes ?? story?.minutes) : 'Series', streamsOn(story)[0]].filter(Boolean).join(' · ');
+  const facts = [item.type === 'movie' ? formatMinutes(item.minutes ?? story?.minutes) : 'Series', on.find((s) => services.includes(s)) ?? on[0]].filter(Boolean).join(' · ');
   const body = (
     <>
       <span className="grid aspect-[2/3] place-items-center overflow-hidden rounded-[var(--radius-md)] border border-white/[0.07] bg-stone-900">

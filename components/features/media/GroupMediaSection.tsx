@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { AddMediaDialog } from './AddMediaDialog';
 import { LinkImportDialog } from './LinkImportDialog';
 import { ArchiveControls, type ArchiveView, type SortKey, type StatusFilter, type TypeFilter } from './ArchiveControls';
@@ -25,6 +26,7 @@ import { Dialog, DialogSheetBody, DialogSheetContent, DialogSheetHeader, DialogT
 import { TonightPicks } from '@/components/features/tonight/TonightPicks';
 import { fromArchive } from '@/lib/tonight';
 import { Moon } from 'lucide-react';
+import { cameBack } from '@/lib/cameBack';
 import { useToast } from '@/components/ui/toast';
 import { useItemsDelete } from '@/hooks/useItemDelete';
 import { useItemStatus } from '@/hooks/useItemStatus';
@@ -74,9 +76,19 @@ function finishedCount(item: MediaItemWithDetails): number {
  * Leaving and coming back within a few minutes gives the very same props again
  * (staleTimes in next.config.ts), from before anything you changed here. This
  * keeps the archive as you left it, for exactly those props: a new answer from
- * the server is a new array, and starts clean.
+ * the server is a new array, and starts clean. `look` is how it was being read,
+ * put back only when Back brought you here.
  */
-const leftAs = new WeakMap<MediaItemWithDetails[], { items: MediaItemWithDetails[]; consumed: Set<string> }>();
+interface Look {
+  view: ArchiveView;
+  type: TypeFilter;
+  status: StatusFilter;
+  tags: string[];
+  sort: SortKey;
+  search: string;
+  page: number;
+}
+const leftAs = new WeakMap<MediaItemWithDetails[], { items: MediaItemWithDetails[]; consumed: Set<string>; look: Look }>();
 
 export function GroupMediaSection({
   groupId,
@@ -94,22 +106,23 @@ export function GroupMediaSection({
   initialPage,
   initialView = 'list',
 }: Props) {
-  const [view, setView] = useState<ArchiveView>(initialView);
-  const [activeType, setActiveType] = useState<TypeFilter>(initialActiveType);
-  const [activeStatus, setActiveStatus] = useState<StatusFilter>('all');
-  const [activeTags, setActiveTags] = useState<string[]>([]);
-  const [sort, setSort] = useState<SortKey>('recent');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(Math.max(1, initialPage));
+  const [look] = useState(() => (cameBack() ? leftAs.get(initialItems)?.look : undefined));
+  const [view, setView] = useState<ArchiveView>(look?.view ?? initialView);
+  const [activeType, setActiveType] = useState<TypeFilter>(look?.type ?? initialActiveType);
+  const [activeStatus, setActiveStatus] = useState<StatusFilter>(look?.status ?? 'all');
+  const [activeTags, setActiveTags] = useState<string[]>(look?.tags ?? []);
+  const [sort, setSort] = useState<SortKey>(look?.sort ?? 'recent');
+  const [search, setSearch] = useState(look?.search ?? '');
+  const [page, setPage] = useState(look?.page ?? Math.max(1, initialPage));
   const [items, setItems] = useState<MediaItemWithDetails[]>(() => leftAs.get(initialItems)?.items ?? initialItems);
   /**
    * The item whose sheet is open, kept HERE rather than in the list, because
    * it belongs in the URL: `?item=<id>` is a link to one title inside a shared
    * archive, which is the thing a group actually wants to send each other.
    */
-  const [openId, setOpenId] = useState<string | null>(null);
-  /** The deep link is read once, on the first mount, and never again. */
-  const deepLinked = useRef(false);
+  const [openId, setOpenId] = useState<string | null>(() => (look ? new URLSearchParams(window.location.search).get('item') : null));
+  /** The deep link is read once, on the first mount, and never again. Coming back, the sheet is open already. */
+  const deepLinked = useRef(!!openId);
   /**
    * Gathering titles to send somewhere else.
    *
@@ -150,7 +163,10 @@ export function GroupMediaSection({
     onUpdatedMany: handleUpdatedItems,
   });
   const { consumed } = statusController;
-  useEffect(() => void leftAs.set(initialItems, { items, consumed }), [initialItems, items, consumed]);
+  useEffect(
+    () => void leftAs.set(initialItems, { items, consumed, look: { view, type: activeType, status: activeStatus, tags: activeTags, sort, search, page } }),
+    [initialItems, items, consumed, view, activeType, activeStatus, activeTags, sort, search, page],
+  );
 
   const deleteItems = useItemsDelete({
     onDeleted: handleDeletedItem,
@@ -306,6 +322,7 @@ export function GroupMediaSection({
    * yet; ours stay as they are, and a row removed here is not brought back
    * while its delete is still waiting behind the undo toast.
    */
+  const listTop = useRef<HTMLDivElement>(null);
   const taken = useRef(initialItems);
   useEffect(() => {
     // The list we started from: a row missing from ours was deleted here.
@@ -528,6 +545,8 @@ export function GroupMediaSection({
     const bounded = Math.min(totalPages, Math.max(1, nextPage));
     setPage(bounded);
     syncUrl(activeType, bounded);
+    // The buttons are at the foot of the list: a new page is read from its top.
+    listTop.current?.scrollIntoView({ block: 'start' });
   }
 
   function switchView(next: ArchiveView) {
@@ -685,7 +704,8 @@ export function GroupMediaSection({
         }
       />
 
-      <div className="mt-4">
+      {/* The margin keeps the first row clear of the sticky header and filters. */}
+      <div ref={listTop} className="mt-4 scroll-mt-60 sm:scroll-mt-44">
         {view === 'stats' ? (
           <ArchiveStats
             items={statsItems}
@@ -704,9 +724,16 @@ export function GroupMediaSection({
                 : 'This archive is empty. Add the first title to start it.'}
             </p>
             {hasActiveFilter ? (
-              <Button variant="secondary" size="sm" className="mt-4" onClick={clearFilters}>
-                Clear filters
-              </Button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button variant="secondary" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+                {search.trim().length > 1 ? (
+                  <Button asChild size="sm">
+                    <Link href={`/search?q=${encodeURIComponent(search.trim())}`}>Search everywhere</Link>
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : view === 'grid' ? (

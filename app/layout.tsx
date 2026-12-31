@@ -4,6 +4,7 @@ import { SPLASH_SCREENS } from '@/lib/splash.mjs';
 import { ToastProvider } from '@/components/ui/toast';
 import { ArchiveImportProvider } from '@/components/features/groups/ArchiveImport';
 import '@/components/micro/micro.css';
+import { DragScroll } from '@/components/layout/DragScroll';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default function RootLayout({
         {/* Holds the page's width still when a menu or a dialog locks
             scrolling — see the component for why CSS alone is not taken on
             trust here. */}
+        <DragScroll />
         <ToastProvider>
           {/* Inside the toast dock: an archive import keeps running across
               navigations and reports back through a toast when it ends. */}

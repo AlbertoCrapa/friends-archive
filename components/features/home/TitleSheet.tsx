@@ -1,63 +1,28 @@
 'use client';
 
 // The sheet a title opens in when it is NOT yet in one of your groups (Home,
-// a person's page, recommendations). Same size and shell as the group item
-// sheet, and the same sections — synopsis, cast, where to watch — plus what only
-// makes sense from outside a group: critics' scores, "add to a group", and for a
-// film in cinemas, where and when it's on near you (last: it is the tallest,
-// most changing part, so it sits under the steady ones).
+// a person's page, recommendations). Same size as the group's
+// sheet and drawn by the same parts (media/WorkSheet), with adding it to a group
+// where the group itself would be.
 
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { Dialog, DialogClose, DialogSheetBody, DialogSheetContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogSheetBody, DialogSheetContent } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { useItemStory } from '@/hooks/useItemStory';
-import { CastRow } from '@/components/features/media/CastRow';
-import { Synopsis, WhereToGet } from '@/components/features/media/ItemSheet';
+import { useCritics } from '@/hooks/useCritics';
+import { PosterGlow } from '@/components/features/media/MediaPoster';
+import { SheetBar, WhereToGet, WorkFacts, WorkIntro, WorkStory } from '@/components/features/media/WorkSheet';
 import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
 import { useToast } from '@/components/ui/toast';
 import { enqueue, isOffline } from '@/lib/offline';
 import type { RailWork } from '@/lib/home';
-import type { Rating } from '@/lib/ratings';
-
-const TYPE_LABEL = { movie: 'Film', tv_series: 'Series', book: 'Book', video_game: 'Game' } as const;
-const RATINGS_TTL = 7 * 24 * 3600_000;
 
 export interface SheetGroup {
   id: string;
   name: string;
-}
-
-export function useRatings(id: string | null) {
-  const [ratings, setRatings] = useState<Rating[]>([]);
-  useEffect(() => {
-    setRatings([]);
-    if (!id?.startsWith('tmdb:')) return;
-    const key = `fa:ratings:${id}`;
-    try {
-      const cached = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (cached && Date.now() - cached.at < RATINGS_TTL) return setRatings(cached.ratings);
-    } catch {}
-    let live = true;
-    fetch(`/api/ratings?id=${encodeURIComponent(id)}`)
-      .then((r) => (r.ok ? r.json() : { ratings: [] }))
-      .then(({ ratings: found }: { ratings: Rating[] }) => {
-        if (!live) return;
-        setRatings(found);
-        // None can also mean the service was down: ask again next time.
-        if (found.length === 0) return;
-        try {
-          localStorage.setItem(key, JSON.stringify({ at: Date.now(), ratings: found }));
-        } catch {}
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [id]);
-  return ratings;
 }
 
 /** Adds a work to a group through the import runner. False when one is already running. */
@@ -112,7 +77,7 @@ export function TitleSheet({
 }) {
   const open = work !== null;
   const { story, state } = useItemStory(work?.external_id ?? null, open);
-  const ratings = useRatings(open ? work!.external_id : null);
+  const { critics, loading } = useCritics(open ? work!.external_id : null);
   // Keep the last work on screen while the sheet animates out.
   const [shown, setShown] = useState<RailWork | null>(work);
   useEffect(() => {
@@ -123,21 +88,6 @@ export function TitleSheet({
   function add(group: SheetGroup) {
     if (w && onAdd(w, group)) onClose();
   }
-
-  const scores = (
-    <div className="flex flex-wrap gap-2">
-      {story?.score && (
-        <span className="rounded-[var(--radius-sm)] border border-stone-800 bg-stone-950/40 px-2.5 py-1.5 text-xs text-stone-400">
-          <span className="text-sm font-semibold text-stone-50">{story.score.value.toFixed(1)}</span> {story.score.label}
-        </span>
-      )}
-      {ratings.map((r) => (
-        <span key={r.source} className="rounded-[var(--radius-sm)] border border-stone-800 bg-stone-950/40 px-2.5 py-1.5 text-xs text-stone-400">
-          <span className="text-sm font-semibold text-stone-50">{r.value}</span> {r.source}
-        </span>
-      ))}
-    </div>
-  );
 
   const addButton = (
     <DropdownMenu>
@@ -166,66 +116,49 @@ export function TitleSheet({
       <DialogSheetContent
         open={open}
         onDismiss={onClose}
-        // The group item sheet's size, so a title looks the same wherever it opens.
-        className="max-h-[92dvh] md:h-[min(86vh,820px)] md:w-[min(1080px,calc(100vw-4rem))] md:max-w-none"
+        // The size of the group's sheet.
+        className="max-h-[92dvh] bg-[var(--color-surface)] md:h-[min(86vh,820px)] md:max-h-none md:w-[min(1080px,calc(100vw-4rem))]"
       >
         {w && (
-          <DialogSheetBody className="p-0 md:p-0">
-            <div className={`relative overflow-hidden ${w.backdrop || w.image ? 'h-56 md:h-80' : ''}`}>
-              {/* The poster you pressed, blurred: it is on the device, so the top is never empty while the still loads. */}
-              {w.image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={w.image} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
-              )}
-              {w.backdrop && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={w.backdrop} src={w.backdrop} alt="" className="relative h-full w-full object-cover" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-[#0b0b0f]/40 to-transparent" />
-              <DialogClose
-                className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-black/50 text-stone-100 backdrop-blur hover:bg-black/70"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
+          <>
+            <SheetBar type={w.type}>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" className="h-9 w-9 text-stone-400 hover:text-stone-100" title="Close">
+                  <X className="h-4 w-4" />
+                </Button>
               </DialogClose>
-              <div className="absolute inset-x-0 bottom-0 px-4 pb-4 md:px-8 md:pb-6">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-stone-400">
-                  {[TYPE_LABEL[w.type], w.year, story?.minutes ? `${Math.floor(story.minutes / 60)}h ${story.minutes % 60}m` : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-                <DialogTitle className="mt-1 font-sans text-2xl leading-tight md:text-4xl">{w.title}</DialogTitle>
-              </div>
-            </div>
-
-            <div className="grid gap-x-10 px-4 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] md:px-8">
-              <div className="min-w-0">
-                <div className="mt-4 md:hidden">{scores}</div>
-                <Synopsis text={story?.synopsis} state={state} hasLink />
-                {story?.cast && story.cast.length > 0 && <CastRow cast={story.cast} />}
-                <WhereToGet where={story?.where} country={story?.where_country} source={story?.where_source} type={w.type} />
-                <div className="mt-6 md:hidden">{addButton}</div>
-              </div>
-
-              {/* Desk: poster, scores and the action in a column that stays put. */}
-              <aside className="hidden md:block">
-                <div className="sticky top-6 mt-6 space-y-4">
-                  {w.image && w.type !== 'video_game' && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={w.image} alt="" className="aspect-[2/3] w-full rounded-[var(--radius-md)] border border-white/10 object-cover shadow-2xl" />
-                  )}
-                  {scores}
-                  {addButton}
-                </div>
-              </aside>
-
-              {(inCinemas || maybeInCinemas(w.type, w.year)) && (
-                <div className="md:col-span-2">
-                  <CinemaShowtimes title={w.title} quiet={!inCinemas} />
+            </SheetBar>
+            <DialogSheetBody className="relative p-0 md:p-0">
+              {/* The still, if there is one, is what this sheet has and the group's does not. */}
+              <PosterGlow src={w.image} shape="card" className="h-64 opacity-70" />
+              {w.backdrop && (
+                <div className="relative -mb-20 h-44 [mask-image:linear-gradient(to_bottom,black_15%,transparent_72%)] md:-mb-32 md:h-80">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img key={w.backdrop} src={w.backdrop} alt="" className="h-full w-full object-cover" />
                 </div>
               )}
-            </div>
-          </DialogSheetBody>
+              {/* Desk: the title on the left as in a group, and where the group would be, what you can do with it. */}
+              <div className="relative gap-x-10 px-4 pb-6 pt-4 md:grid md:grid-cols-[minmax(0,1fr)_19rem] md:px-6">
+                <div>
+                  <WorkIntro title={w.title} type={w.type} image={w.image} year={w.year} about="What it is, and a way to add it to a group." story={story} state={state} />
+                  <div className="mt-4 md:hidden">{addButton}</div>
+                  <WorkStory story={story} state={state} hasLink critics={critics} loading={loading} />
+                </div>
+                <aside>
+                  <div className="md:sticky md:top-6">
+                    <div className="hidden md:block">{addButton}</div>
+                    <WhereToGet where={story?.where} country={story?.where_country} source={story?.where_source} type={w.type} />
+                    <WorkFacts facts={story?.facts} />
+                  </div>
+                </aside>
+                {(inCinemas || maybeInCinemas(w.type, w.year)) && (
+                  <div className="md:col-span-2">
+                    <CinemaShowtimes title={w.title} quiet={!inCinemas} />
+                  </div>
+                )}
+              </div>
+            </DialogSheetBody>
+          </>
         )}
       </DialogSheetContent>
     </Dialog>

@@ -7,7 +7,6 @@
 // Rows are written only by triggers (no INSERT policy); the recipient may mark
 // their own read, which the UPDATE policy limits to user_id = auth.uid().
 
-import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
 
 /** Mark every unread notification of the current user as read. */
@@ -20,7 +19,7 @@ export async function markNotificationsRead(): Promise<{ error: string | null }>
     .update({ read_at: new Date().toISOString() })
     .eq('user_id', user.id)
     .is('read_at', null);
-  // The header is in the dashboard layout, so every page under it re-reads it.
-  revalidatePath('/', 'layout');
+  // No revalidatePath: it would drop every page kept on the device. The bell
+  // itself remembers what you have seen.
   return { error: error ? 'Could not mark notifications read.' : null };
 }

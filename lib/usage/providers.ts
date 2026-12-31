@@ -63,9 +63,10 @@ export const PROVIDER_METERS: ProviderMeter[] = [
     id: 'gemini',
     label: 'Gemini',
     keyEnv: 'GEMINI_API_KEY',
-    // Free tier caps per model per day and Google moves the number; the card
-    // shows volume and their console holds the real limit.
-    quota: null,
+    // Free tier caps per model per day and Google moves the number; their
+    // console holds the real limit.
+    // This budget is ours: it stops a loop long before a bill could start.
+    quota: { calls: 500, per: 'day', label: '500 / day (our own budget)' },
     dashboardUrl: 'https://aistudio.google.com/usage',
     note: 'Reads pasted social links and imported lists, and picks cinema photos (at most 100 calls a day). Free tier is a per-day request cap set by Google — check their console for today’s number.',
   },

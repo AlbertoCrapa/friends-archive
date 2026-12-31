@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { setFavouriteCinema } from '@/app/actions/cinemas';
 import { setFavouritePerson } from '@/app/actions/people';
+import { noteWrite } from '@/lib/freshness';
 import { createClient } from '@/lib/supabase/client';
 import { pickBestMatch } from '@/lib/groupArchive';
 import { likeLiteral, parseTags, safeImageUrl, serializeTags } from '@/lib/utils';
@@ -280,6 +281,7 @@ async function writeChoice(op: ChoiceOp): Promise<{ error: WriteError }> {
       op.kind === 'cinema'
         ? await setFavouriteCinema(op.cinema, op.on)
         : await setFavouritePerson(op.id, op.on, op.name, op.photo);
+    if (!error) noteWrite();
     return { error: error ? { message: error } : null };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
@@ -287,15 +289,20 @@ async function writeChoice(op: ChoiceOp): Promise<{ error: WriteError }> {
   }
 }
 
+/** Hearts pressed this session: a page kept on the device was drawn before them. */
+const chosen = new Map<string, boolean>();
+
 /** Saves a heart now or on the way back online. The error to show, or null. */
 export async function saveChoice(op: ChoiceOp): Promise<string | null> {
-  return (await writeOrQueue(op, () => writeChoice(op)))?.error?.message ?? null;
+  const error = (await writeOrQueue(op, () => writeChoice(op)))?.error?.message ?? null;
+  if (!error) chosen.set(`${op.kind}:${op.id}`, op.on);
+  return error;
 }
 
-/** The last choice made here that has not synced: the saved page has never seen it. */
+/** The last choice made here, synced or not: the saved page has never seen it. */
 export async function waitingChoice(kind: ChoiceOp['kind'], id: ChoiceOp['id']): Promise<boolean | null> {
   const ops = (await pendingOps()).filter((op): op is StoredOp & ChoiceOp => op.kind === kind && op.id === id);
-  return ops.at(-1)?.on ?? null;
+  return ops.at(-1)?.on ?? chosen.get(`${kind}:${id}`) ?? null;
 }
 
 // --- Sync -----------------------------------------------------------------

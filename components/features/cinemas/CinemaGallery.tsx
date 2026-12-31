@@ -25,7 +25,7 @@ export function CinemaGallery({ name, photos, map, children }: { name: string; p
           ref={row}
           tabIndex={shown.length > 1 ? 0 : undefined}
           onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-          className="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-50/70 [&::-webkit-scrollbar]:hidden"
+          className="swipe-row flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-50/70 [&::-webkit-scrollbar]:hidden"
         >
           {shown.map((p, i) => (
             <li key={p.src} className="relative w-full shrink-0 snap-center snap-always">

@@ -31,6 +31,8 @@ export interface RailWork {
   backdrop?: string | null;
   /** Short facts shown on the card (games: genres, platforms). */
   tags?: string[];
+  /** Already yours: the group it is in (search). */
+  inGroup?: string;
   /** A score badge (games: Metacritic). */
   badge?: string | null;
   /** ISO day: release date, shown by rails that are an agenda. */

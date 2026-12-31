@@ -14,7 +14,7 @@ const TYPES: Array<{ type: MediaType; one: string; many: string; color: string }
   { type: 'book', one: 'book', many: 'books', color: '#fbbf24' },
   { type: 'video_game', one: 'game', many: 'games', color: '#34d399' },
 ];
-const SCROLLER = '-mx-6 flex gap-3 overflow-x-auto overflow-y-hidden px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+const SCROLLER = 'swipe-row -mx-6 flex scroll-px-6 gap-3 overflow-x-auto overflow-y-hidden px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 const CARD = 'rounded-[var(--radius-lg,14px)] border border-white/[0.07] bg-stone-900/60';
 const monthName = (key: string, month: 'short' | 'long') =>
   new Date(`${key}-15T12:00:00Z`).toLocaleDateString('en-GB', { month, timeZone: 'UTC' });

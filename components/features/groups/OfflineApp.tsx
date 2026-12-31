@@ -51,7 +51,7 @@ export function InstalledApp({ renderedAt, nickname }: { renderedAt: number; nic
     void (async () => {
       if (isStandalone()) await registerWorker();
       // The tabs, so that each opens offline even before its first visit.
-      if (!isOffline()) await keepPages(['/dashboard', '/news', '/cinemas', ...(nickname ? [`/profile/${encodeURIComponent(nickname)}`] : [])]);
+      if (!isOffline()) await keepPages(['/dashboard', '/search', '/news', '/cinemas', ...(nickname ? [`/profile/${encodeURIComponent(nickname)}`] : [])]);
     })().catch(() => null);
     if (isOffline() || Date.now() - renderedAt < 10_000) return;
     // A refresh that cannot reach the server makes Next reload the page — which

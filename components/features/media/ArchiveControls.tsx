@@ -154,7 +154,7 @@ export function ArchiveControls({
               type="search"
               value={search}
               onChange={(event) => onSearch(event.target.value)}
-              placeholder="Search titles, people, tags"
+              placeholder="Search in this group"
               className="h-9 pl-9 pr-8 text-[13px]"
             />
             {search ? (

@@ -185,7 +185,7 @@ export function CinemaShowtimes({ title, quiet = false }: { title: string; /** R
 
         {days.length > 0 && (
           <>
-            <div role="tablist" aria-label="Day" className="-mx-1 flex gap-1.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]">
+            <div role="tablist" aria-label="Day" className="swipe-row -mx-1 flex scroll-px-1 gap-1.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]">
               {days.map((d) => {
                 const date = new Date(`${d}T12:00:00`);
                 return (

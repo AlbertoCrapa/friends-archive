@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { RailSkeleton } from '@/components/features/home/RailSkeleton';
+import { BackButton } from '@/components/ui/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { peekAt } from '@/lib/peek';
 
@@ -10,7 +11,8 @@ export default function LoadingPerson() {
   const known = peekAt(usePathname());
   return (
     <div aria-busy className="space-y-10">
-      <div className="-mx-6 -mt-8 flex items-end gap-5 px-6 pb-6 pt-28 sm:pt-40">
+      <div className="relative -mx-6 -mt-8 flex items-end gap-5 px-6 pb-6 pt-28 sm:pt-40">
+        <BackButton className="absolute left-6 top-4 z-10" />
         {known?.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={known.image} alt="" className="h-36 w-28 shrink-0 rounded-[var(--radius-lg,14px)] border border-white/10 object-cover shadow-2xl sm:h-52 sm:w-40" />

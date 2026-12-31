@@ -1,13 +1,21 @@
 /**
  * Per-user call ceiling for a route: `const over = rateGuard(40, 60_000)`, then
- * `if (over(user.id)) return 429`. A human cannot get near it, a loop does.
+ * `if (over(user.id)) return 429`. A human cannot get near it, a loop does. The
+ * third number is the same person's ceiling for a whole day.
  *
  * Per-instance, not global — serverless gives each instance its own memory, so
  * this bounds a hot instance rather than the whole deployment. That is the
- * right size for the job: it only has to stop one client from spending a
- * shared provider quota on everybody's behalf.
+ * right size for the job: it slows one client down. What protects a quota for
+ * the whole deployment is quotaUsed() in lib/usage/record.ts.
  */
-export function rateGuard(maxPerWindow: number, windowMs: number) {
+export function rateGuard(maxPerWindow: number, windowMs: number, maxPerDay = Infinity) {
+  const burst = windowed(maxPerWindow, windowMs);
+  const day = windowed(maxPerDay, 86_400_000);
+  // Refused bursts do not eat into the day.
+  return (userId: string) => burst(userId) || day(userId);
+}
+
+function windowed(maxPerWindow: number, windowMs: number) {
   const seen = new Map<string, { count: number; windowStart: number }>();
 
   return function overBudget(userId: string): boolean {

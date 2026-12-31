@@ -6,18 +6,27 @@ itself.
 
 ## 1. One place, ours: `/admin`
 
-Signed in as an operator, the account menu grows an **API usage** item. The
-page shows, for the last 30 days:
+Signed in as an operator, the account menu has an **Admin** item, and API usage
+is the tab it opens on. (**Overview** sums up every tab and lists what needs
+attention.) The page shows:
 
 - **Per provider**: calls spent against that provider's own window (RAWG bills
-  by calendar month, the Open Library budget resets daily), a gauge when there
-  is a cap to be a fraction of, today's count, the share the cache saved, and
-  failures.
-- **Calls that reached a provider**, per day, stacked by provider. Cache hits
-  are excluded — this is the line that costs quota.
-- **What spends it**: the last 30 days by call shape (`/3/search/movie`,
-  `/api/games/:id`), so when a total jumps you can see which call did it.
-- **What came back wrong**: the most recent failures, with status or timeout.
+  by calendar month, OMDb and the Open Library budget reset daily), the share
+  the cache saved and failures over 30 days, the busiest day where the cap is a
+  daily one, and otherwise an **estimate** for the end of the month: what is
+  spent so far, plus the days left at the average of the last seven full days.
+- **The calls themselves**, filtered by period, provider, outcome, endpoint or
+  status. The filters are in the URL, so a view can be reloaded or shared.
+  Totals are set against the same stretch just before, cut at the same time of
+  day; when the record does not reach that far back, no comparison is shown.
+  Below: calls per day (or hour), hours of the day, a sortable table by
+  endpoint, provider or status with failure rate and waits, the newest
+  failures, and a CSV of the filtered rows (`/admin/export`).
+
+Totals are counted by the database. The charts, waits, tables and the CSV are
+added up from the newest 10,000 matching calls (`MAX_CALLS` in
+`lib/usage/query.ts`), and the page says so when a period holds more. All days
+and hours are UTC. Who made a call is not recorded.
 
 Access is `ADMIN_EMAILS` in the environment — a comma-separated list. Unset or
 empty means nobody, and `/admin` returns 404 for everyone including you. It is

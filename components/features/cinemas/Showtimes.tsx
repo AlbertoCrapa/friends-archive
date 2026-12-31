@@ -44,7 +44,7 @@ export function Showtimes({ films, now }: { films: Film[]; now: string }) {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Day" className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1 pb-1">
+      <div role="tablist" aria-label="Day" className="swipe-row -mx-1 flex scroll-px-1 gap-1 overflow-x-auto overflow-y-hidden px-1 pb-1">
         {byDay.map(([d]) => (
           <button
             key={d}

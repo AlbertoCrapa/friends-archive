@@ -20,6 +20,7 @@ import { Bell, Check, X, PartyPopper, Plus, MessageCircle, Trash2, Megaphone } f
 import type { PendingJoinRequest, AcceptedJoinRequest, ActivityNotification } from '@/types';
 
 interface Props {
+  userId: string;
   requests: PendingJoinRequest[];
   accepted?: AcceptedJoinRequest[];
   activity?: ActivityNotification[];
@@ -70,7 +71,11 @@ function ActivityText({ n }: { n: ActivityNotification }) {
  *    approve / decline),
  *  - groups the current user was recently *accepted* into, as a requester, and
  *  - stored activity (public.notifications): titles added, deleted, commented
- *    on, and generic announcements. Opening the bell marks them read.
+ *    on, and generic announcements.
+ *
+ * The number is what arrived since you last opened the bell, of any kind:
+ * opening it is enough, nothing has to be clicked. An access request stays in
+ * the list until it is answered.
  */
 const DISMISSED_ACCEPTED_KEY = 'fa:dismissed-accepted';
 
@@ -84,7 +89,7 @@ function readDismissed(): string[] {
   }
 }
 
-export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Props) {
+export function JoinRequestsBell({ userId, requests, accepted = [], activity = [] }: Props) {
   const [isPending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -123,19 +128,41 @@ export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Pro
     [accepted, dismissed],
   );
 
-  // Opening the bell reads everything in it. The rows keep their "new" dot
-  // until the next visit so you can still see what just arrived.
-  const [seen, setSeen] = useState(false);
-  const unread = seen ? 0 : activity.filter((n) => !n.read_at).length;
-  useEffect(() => setSeen(false), [activity]);
+  // Up to when you have looked, by the server's clock: a refresh that was already
+  // on its way, or a page kept on the device, cannot bring the number back.
+  // `before` is the time of the visit before this one: the rows newer than it
+  // keep their dot while you read. Null until the device has been asked.
+  const seenKey = `fa:bell-seen:${userId}`;
+  const [seen, setSeen] = useState<{ until: number; before: number } | null>(null);
+  useEffect(() => {
+    let until = 0;
+    try {
+      until = Number(window.localStorage.getItem(seenKey)) || 0;
+    } catch {
+      // Storage unavailable: everything unread counts as new.
+    }
+    setSeen({ until, before: until });
+  }, [seenKey]);
+
+  const arrivals = [
+    ...requests.map((r) => r.created_at),
+    ...visibleAccepted.map((a) => a.resolved_at),
+    ...activity.filter((n) => !n.read_at).map((n) => n.created_at),
+  ].map((at) => Date.parse(at));
+  const totalCount = seen ? arrivals.filter((at) => at > seen.until).length : 0;
 
   function onOpenChange(open: boolean) {
-    if (!open || unread === 0) return;
-    setSeen(true);
-    void markNotificationsRead().catch(() => null);
+    if (!open || !seen) return;
+    const until = Math.max(seen.until, ...arrivals);
+    setSeen({ until, before: seen.until });
+    try {
+      window.localStorage.setItem(seenKey, String(until));
+    } catch {
+      // Ignore: the number is gone for this session.
+    }
+    // For your other devices.
+    if (activity.some((n) => !n.read_at)) void markNotificationsRead().catch(() => null);
   }
-
-  const totalCount = requests.length + visibleAccepted.length + unread;
 
   function resolve(action: 'approve' | 'decline', request: PendingJoinRequest) {
     if (blockedOffline(toast)) return;
@@ -184,7 +211,7 @@ export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Pro
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
-        {totalCount === 0 && activity.length === 0 ? (
+        {arrivals.length === 0 && activity.length === 0 ? (
           <>
             <DropdownMenuLabel>
               <span className="text-stone-400">Notifications</span>
@@ -214,7 +241,7 @@ export function JoinRequestsBell({ requests, accepted = [], activity = [] }: Pro
                           {[n.payload.group_name, formatRelativeDate(n.created_at)].filter(Boolean).join(' · ')}
                         </span>
                       </p>
-                      {!n.read_at && (
+                      {!n.read_at && Date.parse(n.created_at) > (seen?.before ?? 0) && (
                         <span
                           aria-label="New"
                           className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"

@@ -83,7 +83,7 @@ export function PersonWorks({ acting, crew, groups, userId }: { acting: Credit[]
     <section className="space-y-4">
       <h2 className="text-xl font-semibold tracking-tight text-stone-50">Filmography</h2>
 
-      <div className="-mx-6 flex gap-2 overflow-x-auto overflow-y-hidden px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="swipe-row -mx-6 flex scroll-px-6 gap-2 overflow-x-auto overflow-y-hidden px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Pills
           id="pw-tab"
           value={current.name}

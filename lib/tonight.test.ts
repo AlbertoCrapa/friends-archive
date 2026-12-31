@@ -21,12 +21,14 @@ assert.deepEqual(streamsOn(story(['Netflix Standard with Ads', 'Paramount+ Amazo
 assert.deepEqual(streamsOn(story(['Apple TV'], 'buy')), [], 'a shop is not a subscription');
 
 const long = [item('1', { minutes: 180 }), item('2', { minutes: null }), item('3', { type: 'tv_series', minutes: null }), item('4')];
-const short = pick(long, new Map(), { short: true, service: null });
+const short = pick(long, new Map(), { short: true, services: [] });
 assert.equal(ids(short.picks), '34');
 assert.equal(short.unknown, 1);
-const net = pick(long, new Map([['tmdb:movie:1', story(['Netflix'])], ['tmdb:movie:4', story(['Disney Plus'])]]), { short: false, service: 'Netflix' });
+const net = pick(long, new Map([['tmdb:movie:1', story(['Netflix'])], ['tmdb:movie:4', story(['Disney Plus'])]]), { short: false, services: ['Netflix'] });
 assert.equal(ids(net.picks), '1');
 assert.equal(net.unknown, 2);
+const both = pick(long, new Map([['tmdb:movie:1', story(['Netflix'])], ['tmdb:movie:3', story(['Now TV'])], ['tmdb:movie:4', story(['Disney Plus'])]]), { short: false, services: ['Netflix', 'Disney+'] });
+assert.equal(ids(both.picks), '14', 'on any of the services you have');
 
 assert.deepEqual(genresOf('Crime, Drama'), ['Thriller & crime', 'Drama'], 'a crime series sits with the thrillers');
 assert.deepEqual(genresOf('Sci-Fi & Fantasy'), genresOf('Science Fiction'), 'series and films meet');

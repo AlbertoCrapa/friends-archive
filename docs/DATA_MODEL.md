@@ -1202,3 +1202,7 @@ export type MediaMetadata =
 ```
 
 When reading `metadata` from Supabase, cast it to the appropriate type based on the item's `type` field.
+
+## Nudges (`2026-12-31_nudges.sql`)
+
+`public.nudges`: one member asks another to watch, read or play a title of a shared list (`for`, `together`, `swap`, `forgotten`). Written only through `send_nudge` and `answer_nudge`; no insert, update or delete policy. The recipient reads their own rows; the sender reads a row only once it is `accepted` or `done`, so a "not now" is never shown. `work` and `offers` are snapshots, because the recipient may not be in the title's group. Finishing the title closes the nudge through a trigger on `consumption_records` that can never fail the write. How often one friend can nudge another is decided inside `send_nudge`, by time and never by answer, so a refusal cannot be guessed. Unanswered ones stop showing after 14 days (`lib/nudges.ts`), nothing has to run for that. `tone` is the background the sender picked for `for` and `swap`; the drawings are `public/nudges/*.webp`, made from `scripts/nudge-art.html`.

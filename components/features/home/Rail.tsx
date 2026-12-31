@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { TitleSheet, useAddWork, type SheetGroup } from '@/components/features/home/TitleSheet';
 import { CARD_W, type RailVariant } from '@/components/features/home/RailSkeleton';
 import type { RailWork } from '@/lib/home';
+import { cameBack } from '@/lib/cameBack';
 
 export type RailGroup = SheetGroup;
 
@@ -78,7 +79,9 @@ function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVar
         {variant === 'wide' && (
           <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 pt-12">
             <span className="block truncate text-[15px] font-semibold text-white">{work.title}</span>
-            {work.tags && work.tags.length > 0 && (
+            {work.inGroup ? (
+              <span className="block truncate text-xs text-stone-200">In {work.inGroup}</span>
+            ) : work.tags && work.tags.length > 0 && (
               <span className="mt-1 flex flex-wrap gap-1">
                 {work.tags.map((t) => (
                   <span key={t} className="rounded-full bg-white/10 px-1.5 py-px text-[10px] text-stone-200 ring-1 ring-white/10 backdrop-blur">
@@ -128,7 +131,9 @@ function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVar
       {variant !== 'feature' && variant !== 'wide' && (
         <span className={`mt-2 block ${variant === 'ranked' ? 'pl-9 sm:pl-10' : ''}`}>
           <span className="block truncate text-[13px] font-medium text-stone-100">{work.title}</span>
-          {dated && work.when ? (
+          {work.inGroup ? (
+            <span className="block truncate text-xs text-stone-300">In {work.inGroup}</span>
+          ) : dated && work.when ? (
             <span className="block text-xs text-stone-500">{new Date(`${work.when}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}</span>
           ) : work.because ? (
             <span className="line-clamp-2 text-xs text-stone-400">Because of {work.because}</span>
@@ -137,6 +142,27 @@ function Card({ work, variant, rank, dated }: { work: RailWork; variant: RailVar
           )}
         </span>
       )}
+    </>
+  );
+}
+
+/** One work: press it for its sheet, or the "+" to add it straight away. */
+export function WorkTile({ work, variant, rank = 0, dated = false, groups, onOpen, onAdd }: { work: RailWork; variant: RailVariant; rank?: number; dated?: boolean; groups: RailGroup[]; onOpen: () => void; onAdd: (g: RailGroup) => void }) {
+  return (
+    <>
+      <button
+        onClick={onOpen}
+        className="group relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-50/70 rounded-[var(--radius-md)]"
+        aria-label={`Open ${work.title}`}
+      >
+        <Card work={work} variant={variant} rank={rank} dated={dated} />
+      </button>
+      {/* Sized like the image so the "+" sits on its corner, whatever the variant. */}
+      <span className={`pointer-events-none absolute right-0 top-0 ${variant === 'feature' || variant === 'wide' ? 'aspect-video' : 'aspect-[2/3]'} ${variant === 'ranked' ? 'left-9 sm:left-10' : 'left-0'}`}>
+        <span className="pointer-events-auto">
+          <QuickAdd work={work} groups={groups} onAdd={onAdd} />
+        </span>
+      </span>
     </>
   );
 }
@@ -157,6 +183,7 @@ export function Rail({
   dated = false,
   setSize,
   leaveOnAdd = false,
+  action,
 }: {
   title: string;
   subtitle?: string;
@@ -172,7 +199,11 @@ export function Rail({
   setSize?: number;
   /** A title leaves the rail as soon as it is added (one group's own rail). */
   leaveOnAdd?: boolean;
+  /** Beside the arrows: the way to the whole list. */
+  action?: ReactNode;
 }) {
+  // Back puts the page as it was: nothing slides in twice.
+  const [still] = useState(cameBack);
   const addWork = useAddWork(userId);
   const scroller = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState<RailWork | null>(null);
@@ -209,6 +240,7 @@ export function Rail({
           {subtitle && <p className="text-[13px] text-stone-500">{subtitle}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {action}
           {sets > 1 && (
             <Button
               variant="secondary"
@@ -235,7 +267,7 @@ export function Rail({
       </div>
 
       {services.length > 1 && (
-        <div className="-mx-6 flex gap-1.5 overflow-x-auto overflow-y-hidden px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="-mx-6 swipe-row flex scroll-px-6 gap-1.5 overflow-x-auto overflow-y-hidden px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[null, ...services].map((p) => (
             <button
               key={p?.name ?? 'all'}
@@ -257,7 +289,7 @@ export function Rail({
         </div>
       )}
 
-      <motion.ul ref={scroller} layoutScroll className="relative -mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <motion.ul ref={scroller} layoutScroll className="swipe-row relative -mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {/* Keyed by set: a new set replaces the row, only an added card animates out. */}
         <AnimatePresence key={current} mode="popLayout">
         {items.map((w, i) => (
@@ -265,25 +297,13 @@ export function Rail({
             key={w.external_id}
             layout={leaveOnAdd ? 'position' : false}
             exit={leaveOnAdd ? { opacity: 0, y: -24, scale: 0.9, transition: { duration: 0.3, ease: EASE } } : undefined}
-            initial={{ opacity: 0, y: 10 }}
+            initial={still ? false : { opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '0px 0px -40px 0px' }}
             transition={{ duration: 0.4, delay: Math.min(i, 6) * 0.045, ease: EASE, layout: { duration: 0.35, ease: EASE } }}
             className={`relative shrink-0 snap-start ${CARD_W[variant]}`}
           >
-            <button
-              onClick={() => setOpen(w)}
-              className="group relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-50/70 rounded-[var(--radius-md)]"
-              aria-label={`Open ${w.title}`}
-            >
-              <Card work={w} variant={variant} rank={i + 1} dated={dated} />
-            </button>
-            {/* Sized like the image so the "+" sits on its corner, whatever the variant. */}
-            <span className={`pointer-events-none absolute right-0 top-0 ${variant === 'feature' || variant === 'wide' ? 'aspect-video' : 'aspect-[2/3]'} ${variant === 'ranked' ? 'left-9 sm:left-10' : 'left-0'}`}>
-              <span className="pointer-events-auto">
-                <QuickAdd work={w} groups={groups} onAdd={(g) => add(w, g)} />
-              </span>
-            </span>
+            <WorkTile work={w} variant={variant} rank={i + 1} dated={dated} groups={groups} onOpen={() => setOpen(w)} onAdd={(g) => add(w, g)} />
           </motion.li>
         ))}
         </AnimatePresence>

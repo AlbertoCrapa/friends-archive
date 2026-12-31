@@ -14,6 +14,8 @@ import { Rail, type RailGroup } from '@/components/features/home/Rail';
 import { Button } from '@/components/ui/button';
 import { favouriteCinemas } from '@/lib/favouriteCinemas';
 import { createClient, getUser } from '@/lib/supabase/server';
+import { mayLook } from '@/lib/mayLook';
+import { SlowDown } from '@/components/layout/SlowDown';
 
 /** OSM is user-edited: only ever link out to plain web addresses. */
 const safeUrl = (u: string | null) => {
@@ -30,7 +32,8 @@ const safeUrl = (u: string | null) => {
 const ACCESS: Record<string, string> = { yes: 'Accessible', designated: 'Accessible', limited: 'Partly accessible', no: 'Not accessible' };
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const cinema = await cinemaSoon((await params).id);
+  // Runs beside the layout's redirect, so it checks for itself.
+  const cinema = (await mayLook()) ? await cinemaSoon((await params).id) : null;
   return { title: cinema?.name ?? 'Cinema' };
 }
 
@@ -158,7 +161,7 @@ async function Nearby({ around, cinema, favourites }: { around: Promise<Cinema[]
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold text-stone-100">Other cinemas nearby</h2>
-      <ul className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul className="-mx-6 flex snap-x snap-mandatory gap-3 swipe-row overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {nearby.map((c) => (
           <li key={c.id} className="w-64 shrink-0 snap-start">
             <CinemaCard cinema={c} favourite={mine.has(c.id)} />
@@ -192,6 +195,7 @@ export default async function CinemaPage({ params }: { params: Promise<{ id: str
   const user = await getUser();
   // The layout redirects signed-out visitors; pages render alongside it.
   if (!user) return null;
+  if (!(await mayLook())) return <SlowDown />;
 
   const supabase = await createClient();
   // Only what the first look needs. The rest is started here and awaited where it is shown.

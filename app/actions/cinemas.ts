@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
 import { parseCinemaId, type Cinema } from '@/lib/cinemas';
 
@@ -27,6 +26,6 @@ export async function setFavouriteCinema(
       )
     : await supabase.from('favourite_cinemas').delete().eq('user_id', user.id).eq('cinema_id', cinema.id);
   if (error?.message.includes('favourite_cinemas_limit')) return { error: 'You already have 30 favourite cinemas.' };
-  revalidatePath('/(dashboard)/profile/[nickname]', 'page');
+  // No revalidatePath: it would drop the page you go back to. lib/offline.ts notes the write.
   return { error: error ? 'Could not save. Try again.' : null };
 }

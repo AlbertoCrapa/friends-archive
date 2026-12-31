@@ -6,7 +6,7 @@ export function CastRow({ cast }: { cast: NonNullable<ItemStory['cast']> }) {
   return (
     <section className="mt-5">
       <h3 className="label-quiet">Cast</h3>
-      <ul className="-mx-1 mt-2 flex gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 [scrollbar-width:none]">
+      <ul className="swipe-row sheet-row mt-2 flex gap-3 overflow-x-auto overflow-y-hidden pb-1">
         {cast.map((person) => (
           <li key={person.id} className="w-[4.5rem] shrink-0">
             <PeekLink href={`/people/${person.id}`} peek={{ title: person.name, image: person.photo }} className="group block text-center">

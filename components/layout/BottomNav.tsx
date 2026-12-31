@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Clapperboard, House, Newspaper, User } from 'lucide-react';
+import { Clapperboard, House, Newspaper, Search, User } from 'lucide-react';
 
 /**
  * Phone-only tab bar: the sections live under the thumb, as in a native app.
@@ -13,6 +13,7 @@ export function BottomNav({ nickname }: { nickname: string | null }) {
   const pathname = usePathname();
   const tabs = [
     { href: '/dashboard', label: 'Home', Icon: House, match: ['/dashboard', '/groups'] },
+    { href: '/search', label: 'Search', Icon: Search, match: ['/search'] },
     { href: '/news', label: 'News', Icon: Newspaper, match: ['/news'] },
     { href: '/cinemas', label: 'Cinemas', Icon: Clapperboard, match: ['/cinemas'] },
     ...(nickname ? [{ href: `/profile/${nickname}`, label: 'Profile', Icon: User, match: ['/profile'] }] : []),
@@ -31,7 +32,8 @@ export function BottomNav({ nickname }: { nickname: string | null }) {
               <Link
                 href={href}
                 // The whole page, ahead of the tap (default is only its spinner).
-                prefetch
+                // Not Search: it carries every title of your groups.
+                prefetch={href !== '/search' || undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                   active ? 'text-stone-50' : 'text-stone-500'

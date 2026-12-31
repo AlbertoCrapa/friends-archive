@@ -126,30 +126,41 @@ function GroupCard({ g }: { g: HomeGroup }) {
   );
 }
 
-function PlainCard({ href, icon, title, note }: { href: string; icon: React.ReactNode; title: string; note: string }) {
+/** On a row of its own a card would be mostly empty: there it is a low strip, the row's full width. */
+const STRIP = {
+  sm: { cell: 'sm:max-lg:col-span-full', card: 'sm:max-lg:h-auto sm:max-lg:flex-row sm:max-lg:items-center sm:max-lg:justify-start sm:max-lg:gap-4' },
+  lg: { cell: 'lg:col-span-full', card: 'lg:h-auto lg:flex-row lg:items-center lg:justify-start lg:gap-4' },
+};
+
+function PlainCard({ href, icon, title, note, className = '' }: { href: string; icon: React.ReactNode; title: string; note: string; className?: string }) {
   return (
-    <Link href={href} className={`${CARD} border border-dashed border-stone-700 transition-colors hover:border-stone-500 hover:bg-stone-900/60`}>
+    <Link href={href} className={`${CARD} border border-dashed border-stone-700 transition-colors hover:border-stone-500 hover:bg-stone-900/60 ${className}`}>
       <span className="mb-auto grid h-11 w-11 place-items-center rounded-full bg-stone-800 text-stone-100">{icon}</span>
-      <span className="truncate text-lg font-semibold leading-tight tracking-tight text-stone-100">{title}</span>
-      <span className="mt-0.5 text-[13px] text-stone-400">{note}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-lg font-semibold leading-tight tracking-tight text-stone-100">{title}</span>
+        <span className="mt-0.5 block text-[13px] text-stone-400">{note}</span>
+      </span>
     </Link>
   );
 }
 
 /** Your groups. Each card is made of what the group keeps, so you know it before you read it. */
 export function HomeGroups({ groups, pending, atLimit }: { groups: HomeGroup[]; pending: { id: string; name: string }[]; atLimit: boolean }) {
-  const cards = [
+  // Two columns, then three (the grid below): does "New group" start a row alone?
+  const before = groups.length + pending.length;
+  const strips = before === 0 ? [] : [...(before % 2 === 0 ? [STRIP.sm] : []), ...(before % 3 === 0 ? [STRIP.lg] : [])];
+  const cards: { key: string; node: React.ReactNode; cell?: string }[] = [
     ...groups.map((g) => ({ key: g.id, node: <GroupCard g={g} /> })),
     ...pending.map((p) => ({ key: p.id, node: <PlainCard href={`/groups/${p.id}`} icon={<Clock className="h-5 w-5" />} title={p.name} note="Waiting for approval" /> })),
-    ...(atLimit ? [] : [{ key: 'new', node: <PlainCard href="/groups/new" icon={<Plus className="h-5 w-5" />} title="New group" note="Start an archive with friends" /> }]),
+    ...(atLimit ? [] : [{ key: 'new', cell: strips.map((s) => s.cell).join(' '), node: <PlainCard className={strips.map((s) => s.card).join(' ')} href="/groups/new" icon={<Plus className="h-5 w-5" />} title="New group" note="Start an archive with friends" /> }]),
   ];
   return (
     <section className="space-y-3">
       <h2 className="text-xl font-semibold tracking-tight text-stone-50">Your groups</h2>
       {/* A swipeable row on a phone, a grid where there is room. */}
-      <ul className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-3 [&::-webkit-scrollbar]:hidden">
-        {cards.map(({ key, node }, i) => (
-          <motion.li key={key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: Math.min(i, 6) * 0.04, ease: EASE }} className="w-[17.5rem] shrink-0 snap-start sm:w-auto">
+      <ul className="-mx-6 flex snap-x snap-mandatory gap-3 swipe-row overflow-x-auto overflow-y-hidden scroll-px-6 px-6 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-3 [&::-webkit-scrollbar]:hidden">
+        {cards.map(({ key, node, cell = '' }, i) => (
+          <motion.li key={key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: Math.min(i, 6) * 0.04, ease: EASE }} className={`w-[17.5rem] shrink-0 snap-start sm:w-auto ${cell}`}>
             {node}
           </motion.li>
         ))}

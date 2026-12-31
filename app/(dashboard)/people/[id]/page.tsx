@@ -3,12 +3,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient, getUser } from '@/lib/supabase/server';
 import { getPerson, type Person } from '@/lib/people';
+import { mayLook } from '@/lib/mayLook';
+import { SlowDown } from '@/components/layout/SlowDown';
 import { PersonWorks } from '@/components/features/people/PersonWorks';
 import { Rail } from '@/components/features/home/Rail';
+import { BackButton } from '@/components/ui/back-button';
 import { FollowButton } from '@/components/features/people/FollowButton';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const person = await getPerson(Number((await params).id));
+  // Runs beside the layout's redirect, so it checks for itself.
+  const person = (await mayLook()) ? await getPerson(Number((await params).id)) : null;
   return { title: person?.name ?? 'Person' };
 }
 
@@ -55,6 +59,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const user = await getUser();
   // The layout redirects signed-out visitors; pages render alongside it.
   if (!user) return null;
+  if (!(await mayLook())) return <SlowDown />;
   const supabase = await createClient();
   const [person, { data: memberships }, { data: fav }] = await Promise.all([
     getPerson(id),
@@ -80,6 +85,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-[#0b0b0f]/70 to-[#0b0b0f]/20" />
+        <BackButton className="absolute left-6 top-4 z-10" />
         <div className="relative flex items-end gap-5 px-6 pb-6 pt-28 sm:pt-40">
           {person.photo && (
             // eslint-disable-next-line @next/next/no-img-element

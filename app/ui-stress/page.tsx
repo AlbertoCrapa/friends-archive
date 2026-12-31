@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,6 +28,8 @@ const surfaces = ['all', 'landing', 'dashboard', 'discover', 'group', 'archive',
 type Surface = (typeof surfaces)[number];
 
 export default async function UIStressPage({ searchParams }: Props) {
+  // A bench for us, not a page of the app.
+  if (process.env.NODE_ENV === 'production') notFound();
   const params = await searchParams;
   const activeScenario =
     scenarios.find((s) => s.key === params.scenario)?.key ?? 'typical';

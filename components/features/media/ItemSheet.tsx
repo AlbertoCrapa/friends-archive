@@ -1,9 +1,6 @@
 'use client';
 
-import { CastRow } from './CastRow';
 import { RatingMark } from './RatingMark';
-import { PersonName } from '@/components/features/people/PersonName';
-import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 
 // ============================================================================
 // ItemSheet — what happens when you actually click one.
@@ -34,7 +31,7 @@ import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/C
 // poster is the same file the row was already showing, asked for one size up.
 // ============================================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
 import {
@@ -44,7 +41,7 @@ import {
   Link2,
   MessageSquare,
   Pencil,
-  Trash2,
+  Send, Trash2,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -52,28 +49,31 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { GlideSelect } from '@/components/micro/GlideSelect';
+import { useCritics } from '@/hooks/useCritics';
 import { useBackCloses } from '@/hooks/useBackCloses';
+import { cameBack } from '@/lib/cameBack';
 import { PeekRating, RATING_WORDS } from '@/components/micro/PeekRating';
 import { StatusMark } from '@/components/micro/StatusMark';
 import { WarmTooltip, WarmTooltipGroup } from '@/components/micro/WarmTooltip';
+import { NudgeFriend } from '@/components/features/nudges/NudgeFriend';
+import { useNudgesReady } from '@/components/features/nudges/NudgeInbox';
 import { useItemStory } from '@/hooks/useItemStory';
 import { knownOf, useItemVerdicts, type Verdict } from '@/hooks/useItemVerdicts';
 import {
   cn,
-  formatMinutes,
   formatRelativeDate,
   getPeople,
   getVisibleTags,
-  posterAtDetailSize,
 } from '@/lib/utils';
 import type { PersonKey } from '@/lib/utils';
-import { getStatusLabel, getStatusOptions, getTypeLabel } from '@/types';
-import type { ItemStatus, MediaItemWithDetails, MediaType, WhereEntry } from '@/types';
+import { getStatusLabel, getStatusOptions } from '@/types';
+import type { ItemStatus, MediaItemWithDetails, MediaType } from '@/types';
 import { CommentThread } from './CommentThread';
 import { EditMediaItemDialog } from './EditMediaItemDialog';
-import { MediaPoster, PosterGlow, TYPE_ICONS } from './MediaPoster';
+import { PosterGlow } from './MediaPoster';
 import { StatusDot, statusOptions } from './StatusDot';
-import { StoreMark, hasStoreMark } from './StoreMark';
+import { SheetBar, WhereToGet, WorkFacts, WorkIntro, WorkStory } from './WorkSheet';
+import { CinemaShowtimes, maybeInCinemas } from '@/components/features/cinemas/CinemaShowtimes';
 
 const STATUS_OPTIONS = statusOptions(getStatusOptions());
 
@@ -131,15 +131,21 @@ export interface ItemSheetProps {
   activeTags?: string[];
 }
 
+/** How far down the last sheet was, for when you come back to it from another page. */
+let lastScroll: { id: string; tops: number[] } | null = null;
+
 export function ItemSheet(props: ItemSheetProps) {
   const { item, open, onOpenChange } = props;
   useBackCloses(open && !!item, () => onOpenChange(false), item?.id);
   const reduced = useReducedMotion();
+  // Asked now: the portal draws the sheet a beat later, when the answer is gone.
+  const restoring = useRef(useState(() => (open && cameBack() ? item?.id : undefined))[0]);
 
   // Phones get a sheet that is pulled up from the bottom edge and thrown back
   // down; desks get a panel. Same component, two shapes — measured rather than
   // guessed, because the drag has to be wired differently for each.
-  const [narrow, setNarrow] = useState(false);
+  // Nothing of the sheet is drawn on the server, so the first guess can be right.
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
     const sync = () => setNarrow(mq.matches);
@@ -152,7 +158,8 @@ export function ItemSheet(props: ItemSheetProps) {
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <AnimatePresence>
+      {/* initial: open from the first paint means you came back to it. */}
+      <AnimatePresence initial={false}>
         {open && item ? (
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
@@ -207,6 +214,7 @@ export function ItemSheet(props: ItemSheetProps) {
                   item={item}
                   dragControls={dragControls}
                   narrow={narrow}
+                  restoring={restoring}
                 />
               </motion.div>
             </DialogPrimitive.Content>
@@ -237,23 +245,28 @@ function SheetBody({
   activeTags = [],
   dragControls,
   narrow,
+  restoring,
 }: ItemSheetProps & {
   item: MediaItemWithDetails;
   dragControls: ReturnType<typeof useDragControls>;
   narrow: boolean;
+  /** The title whose sheet is being put back, until it has been. */
+  restoring: { current: string | undefined };
 }) {
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const nudgesReady = useNudgesReady();
   const [commentCount, setCommentCount] = useState<number | null>(null);
 
   const { story, state: storyState } = useItemStory(item.external_id, open);
+  const { critics, loading: criticsLoading } = useCritics(open ? item.external_id : null);
   const { verdicts, statuses, ratings, loaded, ratingsEnabled, saveNote, saveRating } = useItemVerdicts({
     itemId: item.id,
     enabled: open,
     known: knownOf(item, userId),
   });
 
-  const TypeGlyph = TYPE_ICONS[item.type];
   const creditKey = CREDIT_KEY[item.type];
   const credits = getPeople(item.metadata, creditKey);
   const tags = getVisibleTags(item);
@@ -266,17 +279,6 @@ function SheetBody({
     platform?: string;
   };
   const year = meta?.release_year ?? meta?.publication_year;
-  const bigPoster = posterAtDetailSize(item.image_url);
-
-  // The time cost, from whichever source knows it. An item entered by hand can
-  // still carry a runtime, and that is worth as much as the provider's.
-  const minutes = story?.minutes ?? (item.type === 'movie' ? meta?.duration_minutes : undefined);
-  const minutesBasis =
-    story?.minutes && story.minutes_basis
-      ? story.minutes_basis
-      : minutes
-        ? 'Runtime'
-        : undefined;
 
   /**
    * The room: every current member, with where they are on THIS item.
@@ -350,6 +352,43 @@ function SheetBody({
 
   const mine = finishedBy.get(userId);
 
+  const yourLine = isMember ? (
+    <YourLine
+      status={status}
+      consumed={consumed}
+      saving={saving}
+      mine={mine}
+      rating={ratings[userId] ?? 0}
+      ratingsEnabled={ratingsEnabled}
+      onStatus={onStatus}
+      onSaveNote={async (note) => {
+        const { error } = await saveNote(userId, currentUserNickname, note);
+        toast(
+          error
+            ? { message: 'Could not save your note. Please try again.' }
+            : { tone: 'success', message: 'Your note is with the group' },
+        );
+      }}
+      onRate={async (rating) => {
+        const { error } = await saveRating(userId, rating);
+        if (error) toast({ message: 'Could not save your rating. Please try again.' });
+      }}
+    />
+  ) : null;
+
+  const scroller = useRef<HTMLDivElement>(null);
+  // The phone scrolls the whole body, a desk scrolls each column.
+  const panes = () => (scroller.current ? [scroller.current, ...scroller.current.children] : []);
+  useLayoutEffect(() => {
+    if (restoring.current === item.id && lastScroll?.id === item.id) {
+      const { tops } = lastScroll;
+      panes().forEach((pane, i) => (pane.scrollTop = tops[i] ?? 0));
+    }
+    restoring.current = undefined;
+    // Only as the sheet is put back on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <WarmTooltipGroup>
       {/* The grab bar. Present only on a phone, and the only thing the sheet
@@ -365,96 +404,99 @@ function SheetBody({
       ) : null}
 
       {/* Actions live in one bar at the top, in the same place in both shapes. */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2 md:px-4">
-        <span className="inline-flex min-w-0 items-center gap-2 text-[11.5px] text-stone-500">
-          <TypeGlyph className="h-3.5 w-3.5 shrink-0 text-stone-600" aria-hidden />
-          <span className="truncate">{getTypeLabel(item.type)}</span>
-        </span>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {/* A link to THIS title inside the archive. The sheet's id is in the
-              address bar the whole time it is open (see GroupMediaSection), so
-              sending a friend a film is one press, and what they open is the
-              conversation about it rather than the top of a list. */}
+      {asking ? <NudgeFriend item={item} userId={userId} nickname={currentUserNickname} open onClose={() => setAsking(false)} /> : null}
+      <SheetBar type={item.type}>
+        {isMember && nudgesReady && members.length > 1 ? (
+          <Button variant="secondary" size="sm" className="h-9 gap-1.5" onClick={() => setAsking(true)}>
+            <Send className="h-3.5 w-3.5" /> Nudge a friend
+          </Button>
+        ) : null}
+        {/* A link to THIS title inside the archive. The sheet's id is in the
+            address bar the whole time it is open (see GroupMediaSection), so
+            sending a friend a film is one press, and what they open is the
+            conversation about it rather than the top of a list. */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 text-stone-400 hover:text-stone-100"
+          title="Copy link to this item"
+          onClick={async () => {
+            const url = `${window.location.origin}${window.location.pathname}?item=${item.id}`;
+            try {
+              await navigator.clipboard.writeText(url);
+              toast({
+                tone: 'success',
+                message: (
+                  <>
+                    Link to <b>{item.title}</b> copied
+                  </>
+                ),
+              });
+            } catch {
+              toast({ message: 'Could not copy the link — your browser blocked it.' });
+            }
+          }}
+        >
+          <Link2 className="h-3.5 w-3.5" />
+        </Button>
+        {item.external_url ? (
+          <a href={item.external_url} target="_blank" rel="noopener noreferrer">
+            <Button variant="ghost" size="sm" className="gap-1.5 text-stone-400 hover:text-stone-100">
+              {SOURCE_LABEL[item.external_source ?? ''] ?? 'Source'}
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Button>
+          </a>
+        ) : null}
+        {isMember && onTransfer ? (
           <Button
             variant="ghost"
             size="icon"
             className="h-9 w-9 text-stone-400 hover:text-stone-100"
-            title="Copy link to this item"
-            onClick={async () => {
-              const url = `${window.location.origin}${window.location.pathname}?item=${item.id}`;
-              try {
-                await navigator.clipboard.writeText(url);
-                toast({
-                  tone: 'success',
-                  message: (
-                    <>
-                      Link to <b>{item.title}</b> copied
-                    </>
-                  ),
-                });
-              } catch {
-                toast({ message: 'Could not copy the link — your browser blocked it.' });
-              }
+            title="Send to another archive"
+            onClick={onTransfer}
+          >
+            <FolderInput className="h-3.5 w-3.5" />
+          </Button>
+        ) : null}
+        {isMember ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 text-stone-400 hover:text-stone-100"
+            title="Edit"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        ) : null}
+        {isMember && onDelete ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 text-stone-400 hover:text-red-400"
+            title="Delete"
+            onClick={() => {
+              // The row leaves the archive and the toast holds the undo, so
+              // the sheet has nothing left to show.
+              onOpenChange(false);
+              onDelete();
             }}
           >
-            <Link2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" />
           </Button>
-          {item.external_url ? (
-            <a href={item.external_url} target="_blank" rel="noopener noreferrer">
-              <Button variant="ghost" size="sm" className="gap-1.5 text-stone-400 hover:text-stone-100">
-                {SOURCE_LABEL[item.external_source ?? ''] ?? 'Source'}
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Button>
-            </a>
-          ) : null}
-          {isMember && onTransfer ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 text-stone-400 hover:text-stone-100"
-              title="Send to another archive"
-              onClick={onTransfer}
-            >
-              <FolderInput className="h-3.5 w-3.5" />
-            </Button>
-          ) : null}
-          {isMember ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 text-stone-400 hover:text-stone-100"
-              title="Edit"
-              onClick={() => setEditing(true)}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-          ) : null}
-          {isMember && onDelete ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 text-stone-400 hover:text-red-400"
-              title="Delete"
-              onClick={() => {
-                // The row leaves the archive and the toast holds the undo, so
-                // the sheet has nothing left to show.
-                onOpenChange(false);
-                onDelete();
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          ) : null}
-          <DialogPrimitive.Close asChild>
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-stone-400 hover:text-stone-100" title="Close">
-              <X className="h-4 w-4" />
-            </Button>
-          </DialogPrimitive.Close>
-        </div>
-      </div>
+        ) : null}
+        <DialogPrimitive.Close asChild>
+          <Button variant="ghost" size="icon" className="h-9 w-9 text-stone-400 hover:text-stone-100" title="Close">
+            <X className="h-4 w-4" />
+          </Button>
+        </DialogPrimitive.Close>
+      </SheetBar>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:overflow-hidden">
+      <div
+        ref={scroller}
+        onScrollCapture={() => (lastScroll = { id: item.id, tops: panes().map((pane) => pane.scrollTop) })}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:overflow-hidden"
+      >
         {/* ── The work ───────────────────────────────────────────────────── */}
         <div className="relative md:h-full md:overflow-y-auto md:overscroll-contain">
           {/* The film tints its own sheet: a blurred copy of the poster we
@@ -462,93 +504,25 @@ function SheetBody({
           <PosterGlow src={item.image_url} shape="card" className="h-64 opacity-70" />
 
           <div className="relative px-4 pb-6 pt-4 md:px-6">
-            <div className="flex gap-4">
-              <motion.div
-                initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.42, ease: [0.23, 1, 0.32, 1] }}
-                className="shrink-0"
-              >
-                <MediaPoster
-                  src={bigPoster}
-                  preview={item.image_url}
-                  type={item.type}
-                  size="xl"
-                  priority
-                  className="w-[104px] shadow-[var(--shadow-3)] sm:w-[132px]"
-                />
-              </motion.div>
-
-              <div className="min-w-0 flex-1 pt-0.5">
-                <DialogPrimitive.Title asChild>
-                  <h2 className="type-head text-[clamp(1.4rem,5vw,2.1rem)] text-stone-50">
-                    {item.title}
-                  </h2>
-                </DialogPrimitive.Title>
-                <DialogPrimitive.Description className="sr-only">
-                  {getTypeLabel(item.type)}
-                  {year ? `, ${year}` : ''}. What the group has said about it, and what it is.
-                </DialogPrimitive.Description>
-
-                <p className="mt-1.5 text-[13px] leading-relaxed text-stone-400">
-                  {year ? <span className="tabular-nums">{year}</span> : null}
-                  {year && credits.length > 0 ? <span className="text-stone-700"> · </span> : null}
-                  {credits.length > 0 ? (
-                    <>
-                      <span className="text-stone-600">{CREDIT_LABEL[creditKey]} </span>
-                      {credits.map((person, index) => (
-                        <span key={person.name}>
-                          {index > 0 ? ', ' : ''}
-                          <PersonName
-                            person={person}
-                            className="text-stone-300 underline decoration-dotted underline-offset-2 hover:text-amber-400"
-                            plainClassName="text-stone-300"
-                          />
-                        </span>
-                      ))}
-                    </>
-                  ) : null}
-                </p>
-
-                {/* The two numbers, side by side: what it asks of you, and what
-                    the world made of it. */}
-                <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-                  <TimeCost minutes={minutes} basis={minutesBasis} pending={storyState === 'loading'} />
-                  {story?.score ? <ScoreRing score={story.score} /> : null}
-                </div>
-              </div>
-            </div>
-
-            {story?.tagline ? (
-              <motion.p
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.06 }}
-                className="mt-5 text-[13.5px] italic leading-relaxed text-stone-400"
-              >
-                “{story.tagline}”
-              </motion.p>
-            ) : null}
-
-            <Synopsis text={story?.synopsis} state={storyState} hasLink={!!item.external_id} />
-
-            {story?.cast && story.cast.length > 0 ? (
-              <CastRow cast={story.cast} />
-            ) : story?.people && story.people.length > 0 ? (
-              <section className="mt-5">
-                <h3 className="label-quiet">With</h3>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-stone-300">
-                  {story.people.join(' · ')}
-                </p>
-              </section>
-            ) : null}
-
-            <WhereToGet
-              where={story?.where}
-              country={story?.where_country}
-              source={story?.where_source}
+            <WorkIntro
+              title={item.title}
               type={item.type}
+              image={item.image_url}
+              year={year}
+              about="What the group has said about it, and what it is."
+              credits={credits}
+              creditLabel={CREDIT_LABEL[creditKey]}
+              runtime={item.type === 'movie' ? meta?.duration_minutes : undefined}
+              story={story}
+              state={storyState}
             />
+
+            {/* On a phone the group's column is far below: yours comes up here. */}
+            {narrow && yourLine ? <div className="mt-4">{yourLine}</div> : null}
+
+            <WorkStory story={story} state={storyState} hasLink={!!item.external_id} critics={critics} loading={criticsLoading} />
+
+            <WhereToGet where={story?.where} country={story?.where_country} source={story?.where_source} type={item.type} />
 
             {/* A recent film: if it's on near you, how to go and see it. Renders
                 nothing when it isn't, so older titles never show an empty box. */}
@@ -586,19 +560,7 @@ function SheetBody({
               </section>
             ) : null}
 
-            {story?.facts && story.facts.length > 0 ? (
-              <section className="mt-5">
-                <h3 className="label-quiet">Details</h3>
-                <dl className="mt-2 divide-y divide-white/[0.05] border-y border-white/[0.05]">
-                  {story.facts.map((fact) => (
-                    <div key={fact.label} className="flex items-baseline justify-between gap-4 py-1.5">
-                      <dt className="text-[12px] text-stone-500">{fact.label}</dt>
-                      <dd className="text-right text-[12.5px] text-stone-300">{fact.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ) : null}
+            <WorkFacts facts={story?.facts} />
 
             <p className="mt-5 text-[11.5px] leading-relaxed text-stone-600">
               Added by{' '}
@@ -620,29 +582,7 @@ function SheetBody({
         {/* ── The group ──────────────────────────────────────────────────── */}
         <div className="border-t border-white/[0.06] bg-stone-950/40 md:h-full md:overflow-y-auto md:overscroll-contain md:border-l md:border-t-0">
           <div className="space-y-6 px-4 py-5 md:px-5">
-            {isMember ? (
-              <YourLine
-                status={status}
-                consumed={consumed}
-                saving={saving}
-                mine={mine}
-                rating={ratings[userId] ?? 0}
-                ratingsEnabled={ratingsEnabled}
-                onStatus={onStatus}
-                onSaveNote={async (note) => {
-                  const { error } = await saveNote(userId, currentUserNickname, note);
-                  toast(
-                    error
-                      ? { message: 'Could not save your note. Please try again.' }
-                      : { tone: 'success', message: 'Your note is with the group' },
-                  );
-                }}
-                onRate={async (rating) => {
-                  const { error } = await saveRating(userId, rating);
-                  if (error) toast({ message: 'Could not save your rating. Please try again.' });
-                }}
-              />
-            ) : null}
+            {narrow ? null : yourLine}
 
             <section>
               <div className="flex items-baseline justify-between gap-3">
@@ -797,229 +737,6 @@ function SheetBody({
         />
       ) : null}
     </WarmTooltipGroup>
-  );
-}
-
-/**
- * The headline number: how much of your life this asks for.
- *
- * Four media types, one unit. It is the only figure on the sheet set at display
- * size, because "is it three hours or sixty" is the question a group actually
- * has to agree on before anything else matters.
- */
-function TimeCost({
-  minutes,
-  basis,
-  pending,
-}: {
-  minutes?: number;
-  basis?: string;
-  pending: boolean;
-}) {
-  const label = formatMinutes(minutes);
-
-  if (!label) {
-    return pending ? (
-      <div className="h-[42px] w-28 animate-pulse rounded-[var(--radius-sm)] bg-white/[0.05]" />
-    ) : null;
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34, ease: [0.23, 1, 0.32, 1] }}
-    >
-      <span className="type-display block text-[1.9rem] leading-none text-stone-50 tabular-nums">
-        {label}
-      </span>
-      {basis ? <span className="mt-1 block text-[11px] text-stone-500">{basis}</span> : null}
-    </motion.div>
-  );
-}
-
-/** The world's score, drawn as the fraction of the ring it fills. */
-function ScoreRing({ score }: { score: { value: number; count?: number; label: string } }) {
-  const value = Math.max(0, Math.min(10, score.value));
-  const reduced = useReducedMotion();
-
-  return (
-    <WarmTooltip
-      content={`${score.label}${score.count ? ` · ${score.count.toLocaleString()} votes` : ''}`}
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="relative inline-grid h-11 w-11 place-items-center">
-          <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90">
-            <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
-            <motion.circle
-              cx="22"
-              cy="22"
-              r="19"
-              fill="none"
-              stroke="var(--color-accent)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              pathLength={1}
-              initial={{ pathLength: reduced ? value / 10 : 0 }}
-              animate={{ pathLength: value / 10 }}
-              transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1], delay: 0.1 }}
-            />
-          </svg>
-          <span className="text-[13px] font-semibold tabular-nums text-stone-100">
-            {value.toFixed(1)}
-          </span>
-        </span>
-        <span className="max-w-[7rem] text-[11px] leading-tight text-stone-500">{score.label}</span>
-      </div>
-    </WarmTooltip>
-  );
-}
-
-/** What the heading calls the row, per medium. */
-const WHERE_TITLE: Record<MediaType, string> = {
-  movie: 'Where to watch',
-  tv_series: 'Where to watch',
-  book: 'Where to read',
-  video_game: 'Where to play',
-};
-
-/** The suffix on a chip. Streaming says nothing — it is the default reading. */
-const WHERE_KIND_LABEL: Record<WhereEntry['kind'], string | null> = {
-  stream: null,
-  rent: 'rent',
-  buy: 'buy',
-};
-
-/**
- * WHERE YOU CAN ACTUALLY GET IT — the one part of the sheet that answers
- * "fine, but can we watch it tonight".
- *
- * Absent means nobody told us, and the row simply is not there: an empty
- * "Where to watch" heading would read as "nowhere", which is a much stronger
- * claim than we are entitled to make. Every chip is a link out, so this is
- * the only place on the sheet that can end the evening's argument.
- */
-export function WhereToGet({
-  where,
-  country,
-  source,
-  type,
-}: {
-  where?: WhereEntry[];
-  country?: string;
-  source?: string;
-  type: MediaType;
-}) {
-  if (!where || where.length === 0) return null;
-
-  return (
-    <section className="mt-5">
-      <h3 className="label-quiet">
-        {WHERE_TITLE[type]}
-        {country ? <span className="ml-1.5 text-stone-600">in {country}</span> : null}
-      </h3>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {where.map((place) => {
-          const kind = WHERE_KIND_LABEL[place.kind];
-          return (
-            <a
-              key={`${place.kind}:${place.name}`}
-              href={place.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={
-                place.via === 'justwatch'
-                  ? `${place.name} has it — opens the JustWatch page, which knows the way in`
-                  : `Opens ${place.name}`
-              }
-              className={cn(
-                'group flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] py-1 pr-2.5 text-[11.5px] text-stone-300 transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-200',
-                // A mark sits in the chip's own inset. Films get a logo from
-                // the provider's CDN, game stores get an inlined brand glyph,
-                // and anything we cannot draw honestly gives the space back to
-                // the name rather than showing an empty square.
-                place.logo_url || hasStoreMark(place.name) ? 'pl-1' : 'pl-2.5',
-              )}
-            >
-              {place.logo_url ? (
-                <img
-                  src={place.logo_url}
-                  alt=""
-                  width={18}
-                  height={18}
-                  loading="lazy"
-                  className="h-[18px] w-[18px] rounded-[5px] object-cover"
-                />
-              ) : (
-                <StoreMark
-                  name={place.name}
-                  className="h-[18px] w-[18px] p-[2px] text-stone-400 transition-colors group-hover:text-amber-300"
-                />
-              )}
-              <span>{place.name}</span>
-              {kind ? <span className="text-stone-500 group-hover:text-amber-500/70">{kind}</span> : null}
-              <ArrowUpRight className="h-3 w-3 text-stone-600 group-hover:text-amber-400" />
-            </a>
-          );
-        })}
-      </div>
-      {source ? (
-        <p className="mt-1.5 text-[11px] text-stone-600">Availability from {source}</p>
-      ) : null}
-    </section>
-  );
-}
-
-/** The synopsis, clamped to four lines until asked to open. */
-export function Synopsis({
-  text,
-  state,
-  hasLink,
-}: {
-  text?: string;
-  state: string;
-  hasLink: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-
-  if (!text) {
-    if (state === 'loading' && hasLink) {
-      return (
-        <div className="mt-5 space-y-2" aria-hidden>
-          {[0, 1, 2].map((line) => (
-            <div
-              key={line}
-              className="h-3 animate-pulse rounded bg-white/[0.05]"
-              style={{ width: `${[96, 90, 62][line]}%` }}
-            />
-          ))}
-        </div>
-      );
-    }
-    return null;
-  }
-
-  return (
-    <section className="mt-5">
-      <motion.p
-        layout="position"
-        className={cn(
-          'whitespace-pre-line text-[13.5px] leading-relaxed text-stone-300',
-          !open && 'line-clamp-4',
-        )}
-      >
-        {text}
-      </motion.p>
-      {text.length > 260 ? (
-        <button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          className="mt-1.5 cursor-pointer text-[11.5px] text-amber-500/80 transition-colors hover:text-amber-400"
-        >
-          {open ? 'Less' : 'More'}
-        </button>
-      ) : null}
-    </section>
   );
 }
 

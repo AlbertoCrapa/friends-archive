@@ -35,6 +35,7 @@ accounts are approved by email: ask from the [sign-up page](https://www.thefrien
 
 - **Tonight:** say who is there, and the app picks from the group's list, leaving out what anyone
   present has already seen or passed on. Filter by length or streaming service.
+- IMDb, Rotten Tomatoes and Metacritic scores, awards and reviews on every film and series.
 - Recommendations that follow what the group rated highest, and say why.
 - News, new releases and the people you follow, on Home.
 
@@ -100,7 +101,8 @@ Offline mode is best tried on a production build: `npm run build && npm start`.
 
 ## Data sources
 
-Films, series and people come from TMDB, critics' scores from OMDb, books from Open Library, games
+Films, series and people come from TMDB, critics' scores from OMDb (page links from
+Wikidata), books from Open Library, games
 from RAWG, and cinemas from OpenStreetMap and Mapbox. Showtimes come from WebTic. Cinema photos come
 from Wikimedia Commons and the cinemas' own websites, and are credited in the app.
 

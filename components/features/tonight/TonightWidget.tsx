@@ -19,7 +19,7 @@ export function TonightWidget({ groups }: { groups: TonightGroup[] }) {
   const [id, setId] = useState(groups[0].id);
   const group = groups.find((g) => g.id === id) ?? groups[0];
   return (
-    <section className="space-y-4 rounded-[var(--radius-lg,16px)] border border-white/[0.07] bg-stone-900/50 p-4 sm:p-6">
+    <section className="space-y-4 rounded-[var(--radius-lg,16px)] border border-white/[0.07] tonight-sheet p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-stone-50">

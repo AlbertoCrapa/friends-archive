@@ -23,7 +23,8 @@ export default async function SharePage({ searchParams }: Props) {
 
   // ponytail: signed out, the layout sends you to /login and the link is lost —
   // share again after signing in. Carry it through login if that ever bites.
-  const user = (await getUser())!;
+  const user = await getUser();
+  if (!user) redirect('/login');
   const supabase = await createClient();
   const { data: memberships } = await supabase
     .from('group_members')

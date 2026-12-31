@@ -6,7 +6,8 @@
 
 // Server-only: this file reads with the SERVICE ROLE key. It must never be
 // imported from a 'use client' module — the key would be bundled to the browser.
-import { PROVIDER_METERS, METER_BY_ID, type ApiProvider } from './providers';
+import { PROVIDER_METERS, type ApiProvider } from './providers';
+import { bucketCalls, callsQuery, DAY, groupings, hoursOfDay, projectMonth, waits, windowOf, type Bucket, type Call, type UsageFilters } from './stats';
 import { getSupabaseFootprint, type SupabaseFootprint } from './supabase';
 
 const DAYS = 30;
@@ -18,34 +19,6 @@ interface DailyRow {
   upstream_calls: number;
   errors: number;
   avg_ms: number;
-}
-
-interface EndpointRow {
-  provider: string;
-  endpoint: string;
-  calls: number;
-  upstream_calls: number;
-  errors: number;
-}
-
-interface FailureRow {
-  provider: string;
-  endpoint: string;
-  status: number | null;
-  duration_ms: number;
-  created_at: string;
-}
-
-/** One day on the chart, with every provider's upstream count on it. */
-export interface UsageDay {
-  day: string;
-  label: string;
-  tmdb: number;
-  rawg: number;
-  openlibrary: number;
-  gemini: number;
-  omdb: number;
-  errors: number;
 }
 
 export interface ProviderUsage {
@@ -67,15 +40,18 @@ export interface ProviderUsage {
   avgMs: number;
   /** Upstream calls per day over the whole window, for the sparkline. */
   trend: number[];
-  endpoints: { endpoint: string; calls: number; upstream: number; errors: number }[];
+  /** An estimate: calls by the end of this month at the pace of the last 7 full days. */
+  projected: number | null;
+  /** The busiest of the last 30 days. */
+  peak: { day: string; calls: number } | null;
+  /** The last 7 days, beside the average wait of the 23 before them. */
+  week: { calls: number; errors: number; avgMs: number; usualMs: number };
 }
 
 export interface UsageReport {
   /** False when the table hasn't been migrated yet — the page says so plainly. */
   ready: boolean;
-  days: UsageDay[];
   providers: ProviderUsage[];
-  failures: FailureRow[];
   /** Supabase isn't metered by counting calls - see lib/usage/supabase.ts. */
   footprint: SupabaseFootprint;
   generatedAt: string;
@@ -125,68 +101,41 @@ function dayKey(date: Date): string {
  * and both be right.
  */
 export async function getUsageReport(): Promise<UsageReport> {
-  const since = new Date();
-  since.setUTCHours(0, 0, 0, 0);
-  since.setUTCDate(since.getUTCDate() - (DAYS - 1));
+  const now = Date.now();
+  const today = dayKey(new Date(now));
+  const since = dayKey(new Date(now - (DAYS - 1) * DAY));
+  const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [daily, endpoints, failures, footprint] = await Promise.all([
-    readView<DailyRow>(
-      `api_usage_daily?day=gte.${dayKey(since)}&order=day.asc`,
-    ),
-    readView<EndpointRow>('api_usage_endpoints_30d?order=calls.desc&limit=60'),
-    readView<FailureRow>(
-      'api_usage?ok=is.false&order=created_at.desc&limit=12' +
-        '&select=provider,endpoint,status,duration_ms,created_at',
-    ),
+  const [daily, footprint] = await Promise.all([
+    // On the 31st the month is older than the 30 days.
+    readView<DailyRow>(`api_usage_daily?day=gte.${since < monthStart ? since : monthStart}&order=day.asc`),
     getSupabaseFootprint(),
   ]);
-
-  const ready = daily !== null;
   const rows = daily ?? [];
 
-  // A continuous 30-day axis. Days with no traffic must be drawn as zero, not
-  // skipped — a gap in a usage chart reads as "we don't know", and here we do.
-  const days: UsageDay[] = [];
-  for (let offset = 0; offset < DAYS; offset += 1) {
-    const date = new Date(since);
-    date.setUTCDate(since.getUTCDate() + offset);
-    const key = dayKey(date);
-    const forDay = rows.filter((row) => row.day === key);
-    days.push({
-      day: key,
-      // Pinned locale: the server and the browser pick different defaults,
-      // and a mismatched label discards the hydrated tree.
-      label: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-      tmdb: forDay.find((r) => r.provider === 'tmdb')?.upstream_calls ?? 0,
-      rawg: forDay.find((r) => r.provider === 'rawg')?.upstream_calls ?? 0,
-      openlibrary: forDay.find((r) => r.provider === 'openlibrary')?.upstream_calls ?? 0,
-      gemini: forDay.find((r) => r.provider === 'gemini')?.upstream_calls ?? 0,
-      omdb: forDay.find((r) => r.provider === 'omdb')?.upstream_calls ?? 0,
-      errors: forDay.reduce((sum, r) => sum + r.errors, 0),
-    });
-  }
-
-  const today = dayKey(new Date());
-  const monthStart = today.slice(0, 7); // 'YYYY-MM'
+  // Every day from the first one on record: a day with no traffic is a zero,
+  // a day before the meter existed is not.
+  const days: string[] = [];
+  for (let at = Date.parse(rows[0]?.day ?? today); at <= now; at += DAY) days.push(dayKey(new Date(at)));
 
   const providers: ProviderUsage[] = PROVIDER_METERS.map((meter) => {
     const mine = rows.filter((row) => row.provider === meter.id);
-    const sum = (pick: (row: DailyRow) => number, filter?: (row: DailyRow) => boolean) =>
-      mine.filter(filter ?? (() => true)).reduce((total, row) => total + pick(row), 0);
-
-    const upstream30d = sum((r) => r.upstream_calls);
-    const calls30d = sum((r) => r.calls);
-    const upstreamToday = sum((r) => r.upstream_calls, (r) => r.day === today);
-
-    // Each provider's cap is counted over ITS window, not ours.
-    const spent =
-      meter.quota?.per === 'day'
-        ? upstreamToday
-        : sum((r) => r.upstream_calls, (r) => r.day.startsWith(monthStart));
-
+    const sum = (list: DailyRow[], pick: (row: DailyRow) => number) => list.reduce((total, row) => total + pick(row), 0);
     // Weight the average by the calls behind it: a quiet day with one slow
     // response must not drag the mean as hard as a busy one.
-    const weighted = mine.reduce((total, row) => total + row.avg_ms * row.upstream_calls, 0);
+    const avgMs = (list: DailyRow[]) => Math.round(sum(list, (r) => r.avg_ms * r.upstream_calls) / Math.max(1, sum(list, (r) => r.upstream_calls)));
+
+    const month = mine.filter((r) => r.day >= monthStart);
+    const last30 = mine.filter((r) => r.day >= since);
+    const weekStart = dayKey(new Date(now - 6 * DAY));
+    const week = last30.filter((r) => r.day >= weekStart);
+    const perDay = days.map((day) => ({ day, calls: mine.find((r) => r.day === day)?.upstream_calls ?? 0 }));
+
+    const upstream30d = sum(last30, (r) => r.upstream_calls);
+    const upstreamToday = perDay.at(-1)?.calls ?? 0;
+    // Each provider's cap is counted over ITS window, not ours.
+    const spent = meter.quota?.per === 'day' ? upstreamToday : sum(month, (r) => r.upstream_calls);
+    const peak = last30.reduce<DailyRow | null>((top, r) => (r.upstream_calls > (top?.upstream_calls ?? 0) ? r : top), null);
 
     return {
       id: meter.id,
@@ -200,30 +149,113 @@ export async function getUsageReport(): Promise<UsageReport> {
       percent: meter.quota ? Math.min(100, (spent / meter.quota.calls) * 100) : null,
       upstreamToday,
       upstream30d,
-      cached30d: Math.max(0, calls30d - upstream30d),
-      errors30d: sum((r) => r.errors),
-      avgMs: upstream30d > 0 ? Math.round(weighted / upstream30d) : 0,
-      trend: days.map((day) => day[meter.id]),
-      endpoints: (endpoints ?? [])
-        .filter((row) => row.provider === meter.id)
-        .slice(0, 6)
-        .map((row) => ({
-          endpoint: row.endpoint,
-          calls: row.calls,
-          upstream: row.upstream_calls,
-          errors: row.errors,
-        })),
+      cached30d: sum(last30, (r) => r.calls - r.upstream_calls),
+      errors30d: sum(last30, (r) => r.errors),
+      avgMs: avgMs(last30),
+      trend: perDay.slice(-DAYS).map((d) => d.calls),
+      projected: mine.length ? projectMonth(perDay) : null,
+      peak: peak && { day: peak.day, calls: peak.upstream_calls },
+      week: { calls: sum(week, (r) => r.upstream_calls), errors: sum(week, (r) => r.errors), avgMs: avgMs(week), usualMs: avgMs(last30.filter((r) => r.day < weekStart)) },
     };
   });
 
-  return {
-    ready,
-    days,
-    providers,
-    failures: failures ?? [],
-    footprint,
-    generatedAt: new Date().toISOString(),
-  };
+  return { ready: daily !== null, providers, footprint, generatedAt: new Date(now).toISOString() };
 }
 
-export { METER_BY_ID };
+const PAGE = 1000;
+/** ponytail: the breakdowns are added up here from at most this many calls (the totals are counted by the database); a grouping SQL function if a period outgrows it. */
+const MAX_CALLS = 10_000;
+
+/** How many calls match, counted by the database: no rows travel. */
+async function countCalls(query: string): Promise<number | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  try {
+    const res = await fetch(`${url}/rest/v1/api_usage?select=id&${query}`, {
+      method: 'HEAD',
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, Prefer: 'count=exact' },
+      cache: 'no-store',
+    });
+    const total = Number(res.headers.get('content-range')?.split('/')[1] ?? NaN);
+    return res.ok && Number.isFinite(total) ? total : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The newest matching calls, up to MAX_CALLS. null when any page fails: part of a list must not pass for all of it. */
+async function readCalls(query: string, total: number): Promise<Call[] | null> {
+  const pages = Math.ceil(Math.min(total, MAX_CALLS) / PAGE);
+  const read = await Promise.all(
+    Array.from({ length: pages }, (_, i) =>
+      readView<Call>(`api_usage?select=provider,endpoint,ok,status,cached,duration_ms,created_at&${query}&order=created_at.desc,id.desc&limit=${PAGE}&offset=${i * PAGE}`),
+    ),
+  );
+  return read.some((page) => page === null) ? null : (read.flat() as Call[]);
+}
+
+/** Every matching call for the CSV, capped like the page. */
+export async function exportCalls(filters: UsageFilters): Promise<Call[] | null> {
+  const { from, to } = windowOf(filters.period, Date.now());
+  const query = callsQuery(filters, from, to);
+  const total = await countCalls(query);
+  return total === null ? null : readCalls(query, total);
+}
+
+interface Totals {
+  upstream: number;
+  cached: number;
+  failed: number;
+}
+
+export interface UsageDetail {
+  totals: Totals;
+  /** null when the record does not reach back over the whole period before. */
+  previous: Totals | null;
+  /** How many calls the breakdowns below were added up from. */
+  read: number;
+  /** When there were more than that: the oldest call read. */
+  readFrom: string | null;
+  avgMs: number;
+  p95Ms: number;
+  buckets: Bucket[];
+  hours: { label: string; calls: number }[];
+  groups: ReturnType<typeof groupings>;
+  /** The newest failures, or the newest matches once an outcome is chosen. */
+  latest: Call[];
+}
+
+/** The part of the page the filters act on. null when the meter cannot be read. */
+export async function getUsageDetail(filters: UsageFilters): Promise<UsageDetail | null> {
+  const { from, to, previousFrom, previousTo } = windowOf(filters.period, Date.now());
+  const query = callsQuery(filters, from, to);
+  const count = async (q: string): Promise<Totals | null> => {
+    const [upstream, cached, failed] = await Promise.all([countCalls(`${q}&cached=is.false`), countCalls(`${q}&cached=is.true`), countCalls(`${q}&ok=is.false`)]);
+    return upstream === null || cached === null || failed === null ? null : { upstream, cached, failed };
+  };
+  const [totals, before, oldest] = await Promise.all([
+    count(query),
+    count(callsQuery(filters, previousFrom, previousTo)),
+    readView<{ created_at: string }>('api_usage?select=created_at&order=created_at.asc&limit=1'),
+  ]);
+  if (!totals) return null;
+  const total = totals.upstream + totals.cached;
+  const calls = await readCalls(query, total);
+  if (!calls) return null;
+
+  const cut = total > calls.length ? (calls.at(-1)?.created_at ?? null) : null;
+  // Cache hits cost nothing, so they are charted only when asked for.
+  const charted = filters.outcome === 'all' ? calls.filter((c) => !c.cached) : calls;
+  return {
+    totals,
+    previous: oldest?.[0] && Date.parse(oldest[0].created_at) <= previousFrom ? before : null,
+    read: calls.length,
+    readFrom: cut,
+    ...waits(calls),
+    buckets: bucketCalls(charted, filters.period, cut ? Date.parse(cut) : from, to),
+    hours: hoursOfDay(charted),
+    groups: groupings(calls),
+    latest: (filters.outcome === 'all' ? calls.filter((c) => !c.ok) : calls).slice(0, 50),
+  };
+}

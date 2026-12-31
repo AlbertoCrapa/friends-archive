@@ -26,7 +26,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-const SCROLLER = '-mx-6 flex gap-2 overflow-x-auto overflow-y-hidden px-6 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+const SCROLLER = 'swipe-row -mx-6 flex scroll-px-6 gap-2 overflow-x-auto overflow-y-hidden px-6 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 export function NewsPage({ stories, hot, lead, now }: { stories: Story[]; hot: Topic[]; lead: Story | null; now: number }) {
   const [filter, setFilter] = useState<Filter>('All');

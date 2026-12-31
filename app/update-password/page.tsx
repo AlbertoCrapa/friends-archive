@@ -86,6 +86,8 @@ export default function UpdatePasswordPage() {
       return;
     }
 
+    // Whoever else was signed in, perhaps the reason for the new password, is out.
+    await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
     router.push('/dashboard');
   }
 

@@ -106,7 +106,7 @@ export function rotate<T>(list: T[], by: number): T[] {
 export function pick(
   candidates: TonightItem[],
   stories: ReadonlyMap<string, ItemStory | null>,
-  want: { short: boolean; service: string | null }
+  want: { short: boolean; services: string[] }
 ): { picks: TonightItem[]; unknown: number } {
   const picks: TonightItem[] = [];
   let unknown = 0;
@@ -118,9 +118,10 @@ export function pick(
       if (!minutes) { unknown++; continue; }
       if (minutes > SHORT) continue;
     }
-    if (want.service) {
+    // Any one of the services you have is enough.
+    if (want.services.length) {
       if (!story?.where) { unknown++; continue; }
-      if (!streamsOn(story).includes(want.service)) continue;
+      if (!streamsOn(story).some((s) => want.services.includes(s))) continue;
     }
     picks.push(item);
   }

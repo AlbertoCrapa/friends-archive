@@ -375,6 +375,13 @@ body::before {
   font-weight: inherit;
   color: #ffe4a3;
 }
+/* The light arrives: the beam swells, and a glint crosses the lit word with it. */
+.tonight-cta b {
+  background: linear-gradient(270deg, #ffe4a3 40%, #fff 50%, #ffe4a3 60%) 0 / 300% 100%;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: light-on-word 6s ease-in-out infinite;
+}
 .tonight-cta svg {
   position: absolute;
   top: calc(50% - 10px);
@@ -399,7 +406,7 @@ body::before {
   background: conic-gradient(from 254deg at 100% 50%, transparent, rgba(255, 228, 163, 0.6) 7deg 25deg, transparent 32deg);
   mask-image: linear-gradient(270deg, #000, rgba(0, 0, 0, 0.3) 65%, transparent);
   transform-origin: 100% 50%;
-  animation: tonight-beam 7s ease-in-out infinite alternate;
+  animation: tonight-beam 6s ease-in-out infinite;
 }
 .tonight-cta::after {
   background:
@@ -410,22 +417,141 @@ body::before {
     radial-gradient(circle at 94% 20%, #c4e1ff 0 1px, transparent 1.7px);
   animation: tonight-stars 3.2s ease-in-out infinite alternate;
 }
-/* The sheet that button opens: the same night and the same moonlight, faint. */
+/* The sheet that button opens, and the same box on Home: the same night and moonlight, faint. */
 .tonight-sheet {
   --control-surface: rgb(255 255 255 / 0.1);
   background:
     radial-gradient(80% 45% at 100% 0%, rgba(255, 228, 163, 0.07), transparent 70%),
     linear-gradient(165deg, #1c233b 0%, #1b1c29 45%, #1b1a26 100%);
 }
+/* News on Home: the same kind of box, in the warm light of a reading lamp. */
+.news-sheet {
+  --control-surface: rgb(255 255 255 / 0.1);
+  background:
+    radial-gradient(80% 45% at 100% 0%, rgba(255, 176, 156, 0.08), transparent 70%),
+    linear-gradient(165deg, #3a2028 0%, #271b22 45%, #201a20 100%);
+}
 @keyframes tonight-beam {
-  from { transform: rotate(-3deg); }
-  to { transform: rotate(3deg); }
+  0%, 12%, 70%, 100% { opacity: 0.5; transform: rotate(-2deg); }
+  34% { opacity: 1; filter: brightness(1.6); transform: rotate(2deg); }
+}
+@keyframes light-on-word {
+  0%, 34% { background-position: 0 0; }
+  64%, 100% { background-position: 100% 0; }
 }
 @keyframes tonight-stars {
   from { opacity: 0.45; }
   to { opacity: 1; }
 }
 
+/*
+ * A nudge from a friend: a relative of the tonight button. The drawing's colour
+ * lights the strip. Everything on the right is measured in --u, one pixel on a
+ * desk and less on a phone, in the 300 x 148 frame the drawings are made in.
+ */
+.nudge, .nudge-tone {
+  --a: #2b1236; --b: #3d1640; --c: #5a1d42; --lit: #ffa48f; --glow: 255 164 143;
+}
+[data-look='green'] { --a: #0c2530; --b: #0e3437; --c: #134640; --lit: #a5f0cf; --glow: 165 240 207; }
+[data-look='gold'] { --a: #2a1a10; --b: #402612; --c: #5a3714; --lit: #ffd98a; --glow: 255 217 138; }
+[data-look='sea'] { --a: #0b2038; --b: #0d2f4e; --c: #134a69; --lit: #9fdcff; --glow: 159 220 255; }
+[data-look='rose'] { --a: #351024; --b: #521636; --c: #742049; --lit: #ffb3cf; --glow: 255 179 207; }
+[data-look='together'] { --a: #30101c; --b: #48141f; --c: #64201d; --lit: #ffd9a0; --glow: 255 236 203; }
+[data-look='forgotten'] { --a: #14264d; --b: #141a3a; --c: #1d1b3f; --lit: #ffe4a3; --glow: 255 228 163; }
+.nudge {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  background: var(--a);
+  color: #fafafa;
+  transition: filter var(--duration-standard) var(--ease-standard), scale var(--duration-fast) var(--ease-standard);
+}
+/* The hairline is drawn last, over everything, so it is the same on all four sides. */
+.nudge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  pointer-events: none;
+}
+.nudge b { font-weight: inherit; color: var(--lit); }
+button.nudge:hover { filter: brightness(1.1); }
+button.nudge:active { scale: 0.985; }
+.nudge-light, .nudge-art, .nudge-words { --u: clamp(0.7px, 0.2cqw, 1px); }
+.nudge-light {
+  --x: 86; --y: 46; --o: 0.34;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(circle calc(var(--u) * 190) at calc(100% - var(--u) * var(--x)) calc(100% - var(--u) * (148 - var(--y))), rgb(var(--glow) / var(--o)), rgb(var(--glow) / calc(var(--o) * 0.55)) 28%, rgb(var(--glow) / calc(var(--o) * 0.2)) 58%, rgb(var(--glow) / 0)),
+    linear-gradient(100deg, var(--a), var(--b) 50%, var(--c));
+}
+[data-kind='together'] .nudge-light { --x: 168; --y: 56; --o: 0.26; }
+[data-kind='swap'] .nudge-light { --x: 134; --y: 74; --o: 0.26; }
+[data-kind='forgotten'] .nudge-light { --x: 42; --y: 34; --o: 0.38; }
+/* A few clear stars, none near the poster, and many you barely notice. */
+[data-kind='forgotten'] .nudge-light::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 52% 20%, rgb(255 228 163 / 0.75) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 60% 42%, rgb(255 255 255 / 0.7) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 57% 64%, rgb(255 255 255 / 0.45) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 97% 60%, rgb(255 255 255 / 0.55) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 96% 10%, rgb(255 228 163 / 0.45) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 44% 12%, rgb(255 255 255 / 0.2) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 36% 9%, rgb(255 255 255 / 0.15) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 25% 12%, rgb(255 255 255 / 0.2) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 8% 11%, rgb(255 255 255 / 0.16) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 14% 92%, rgb(255 255 255 / 0.17) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 27% 88%, rgb(255 255 255 / 0.12) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 41% 90%, rgb(255 255 255 / 0.2) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 47% 76%, rgb(255 255 255 / 0.2) 0 0.8px, transparent 1.4px);
+}
+.nudge-art { position: absolute; right: 0; bottom: 0; z-index: -1; width: calc(var(--u) * 300); height: calc(var(--u) * 148); pointer-events: none; }
+.nudge-drawing { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.nudge-poster {
+  --x: 162; --y: 12; --w: 86; --r: 5deg;
+  position: absolute;
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  width: calc(var(--u) * var(--w));
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: calc(var(--u) * 7);
+  background: #2a2a33;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.12);
+  transform: rotate(var(--r));
+  transition: transform 500ms var(--ease-standard);
+}
+[data-kind='together'] .nudge-poster { --x: 182; --y: 11; --r: 6deg; }
+[data-kind='forgotten'] .nudge-poster { --x: 142; --y: 10; --w: 82; --r: -6deg; }
+[data-kind='swap'] .nudge-poster { --x: 188; --y: 16; --w: 78; --r: 6deg; }
+[data-kind='swap'] .nudge-poster:first-child { --x: 66; --r: -6deg; }
+/* Swap: hovering makes the trade. */
+button.nudge[data-kind='swap']:hover .nudge-poster:first-child { transform: translateX(calc(var(--u) * 122)) rotate(6deg); }
+button.nudge[data-kind='swap']:hover .nudge-poster:nth-child(2) { transform: translateX(calc(var(--u) * -122)) rotate(-6deg); }
+.nudge-words {
+  --keep: 158;
+  display: flex;
+  min-height: calc(var(--u) * 148 + 0.75rem);
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.875rem calc(var(--u) * var(--keep)) 0.875rem clamp(1rem, 4cqw, 1.375rem);
+}
+[data-kind='together'] .nudge-words { --keep: 224; }
+[data-kind='swap'] .nudge-words { --keep: 246; }
+[data-kind='forgotten'] .nudge-words { --keep: 176; }
+/* A background to choose: the strip's own, with the drawing's colour as its light. */
+.nudge-tone { background: radial-gradient(circle at 70% 28%, var(--lit) 0 22%, transparent 24%), linear-gradient(135deg, var(--b), var(--c)); }
 /*
  * One size for the top of every page.
  *
@@ -592,6 +718,43 @@ body::before {
   }
 }
 
+
+@layer components {
+  /* Any row that scrolls sideways: it rests on its items, by finger (native
+     snap) or by mouse (components/layout/DragScroll). Utilities still win. */
+  .swipe-row {
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .swipe-row > *,
+  .swipe-row > :only-child > * {
+    scroll-snap-align: start;
+  }
+
+  /* A swipe-row inside a title's sheet: it runs to the sheet's own edges and
+     fades there, instead of being cut where the text ends. --edge is the
+     sheet's side padding (px-4 md:px-6). */
+  .sheet-row {
+    --edge: 1rem;
+    margin-inline: calc(var(--edge) * -1);
+    padding-inline: var(--edge);
+    scroll-padding-inline: var(--edge);
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+  }
+
+  @media (min-width: 768px) {
+    .sheet-row {
+      --edge: 1.5rem;
+    }
+  }
+
+  .swipe-row[data-dragging],
+  .swipe-row[data-dragging] * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+}
 
 @layer base {
   /*
