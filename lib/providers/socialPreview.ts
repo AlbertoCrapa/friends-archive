@@ -19,6 +19,26 @@ export interface LinkPreview {
   /** Who posted it, when the platform says — a distributor's name is a clue. */
   author?: string;
   imageUrl?: string;
+  /** The whole post, when the platform lets us read it (Instagram). */
+  slides?: PostSlide[];
+}
+
+/** One picture or video of a post. A reel is a post with a single slide. */
+export interface PostSlide {
+  /** This slide's own caption, when it is not the post's. */
+  caption?: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  /** The sound, when it is kept in a file of its own. */
+  audioUrl?: string;
+}
+
+/** A file on its way to the model. */
+export interface PostPart {
+  mimeType: string;
+  data: string;
+  /** Said to the model just before the file. */
+  label?: string;
 }
 
 const BOT_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
@@ -63,8 +83,8 @@ export function isPrivateAddress(address: string, family: number): boolean {
  * ponytail: the name is resolved again by fetch itself, so a DNS server that
  * changes its answer in between still passes; pin the address if that matters.
  */
-export async function fetchPublic(raw: string, maxBytes: number, headers?: Record<string, string>): Promise<{ url: string; type: string; bytes: Buffer; whole: boolean } | null> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+export async function fetchPublic(raw: string, maxBytes: number, headers?: Record<string, string>, timeoutMs = TIMEOUT_MS): Promise<{ url: string; type: string; bytes: Buffer; whole: boolean } | null> {
+  const signal = AbortSignal.timeout(timeoutMs);
   let next = raw;
   for (let hop = 0; hop < 5; hop++) {
     const url = isPublicUrl(next);
@@ -177,7 +197,10 @@ export async function fetchLinkPreview(raw: string): Promise<LinkPreview | null>
       return { text: text || url.toString(), author: o.author_name, imageUrl: o.thumbnail_url };
     }
   }
-  return fromOgTags(url);
+  const page = await fromOgTags(url);
+  // A missing or private post is a page titled "Instagram" and nothing else.
+  const site = url.hostname.split('.').at(-2);
+  return page && !page.imageUrl && page.text.toLowerCase() === site ? null : page;
 }
 
 /** The preview image as base64 for the model, or null (too big, not an image, blocked). */
@@ -192,4 +215,53 @@ export async function fetchImageBase64(
   } catch {
     return null;
   }
+}
+
+/**
+ * What one request to the model may carry. Base64 adds a third, and Google
+ * asks for the whole request to stay under 20 MB.
+ */
+const MAX_POST_BYTES = 14_000_000;
+const MEDIA_TIMEOUT_MS = 12_000;
+
+async function fetchMedia(url: string | undefined, kind: 'image' | 'video' | 'audio'): Promise<{ mimeType: string; bytes: Buffer } | null> {
+  if (!url) return null;
+  try {
+    const file = await fetchPublic(url, MAX_POST_BYTES, undefined, MEDIA_TIMEOUT_MS);
+    if (!file?.whole) return null;
+    // A sound track alone is still served as video/mp4.
+    if (kind === 'audio') return { mimeType: 'audio/mp4', bytes: file.bytes };
+    return file.type.startsWith(`${kind}/`) ? { mimeType: file.type, bytes: file.bytes } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Every slide as files for the model, in order, inside MAX_POST_BYTES. Pictures
+ * and sound go first because they are small; a video that does not fit leaves
+ * its cover and its sound behind.
+ */
+export async function fetchSlides(slides: PostSlide[]): Promise<PostPart[]> {
+  const files = await Promise.all(
+    slides.map(async (s) => {
+      const [video, audio, image] = await Promise.all([fetchMedia(s.videoUrl, 'video'), fetchMedia(s.audioUrl, 'audio'), fetchMedia(s.imageUrl, 'image')]);
+      return { video, audio, image };
+    })
+  );
+  let left = MAX_POST_BYTES;
+  const fits = (f: { bytes: Buffer } | null) => {
+    if (!f || f.bytes.length > left) return false;
+    left -= f.bytes.length;
+    return true;
+  };
+  const light = files.map((f) => ({ image: fits(f.image), audio: fits(f.audio) }));
+  const video = files.map((f) => fits(f.video));
+
+  return files.flatMap((f, i) => {
+    const caption = slides[i].caption;
+    const label = `Slide ${i + 1} of ${slides.length}.${caption ? ` Its caption: ${caption}` : ''}`;
+    const kept = [video[i] ? f.video : light[i].image ? f.image : null, light[i].audio ? f.audio : null].filter((x) => x !== null);
+    return kept.map((x, n) => ({ mimeType: x.mimeType, data: x.bytes.toString('base64'), label: n === 0 ? label : undefined }));
+  });
 }

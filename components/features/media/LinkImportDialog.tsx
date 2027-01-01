@@ -53,6 +53,7 @@ const LINK_ERRORS: Record<string, string> = {
   unreadable: 'Could not read that link — is the post public?',
   not_recognized: 'No film, series, book or game found in that post.',
   rate_limited: 'Too many links at once — wait a minute.',
+  busy: 'Reading the post took too long. Try again in a minute.',
   not_configured: 'Link recognition is not set up on this server.',
 };
 
@@ -88,7 +89,7 @@ function HowItWorks() {
           <p className="text-stone-400">
             Copy the link of a post (Instagram, TikTok, YouTube, X, Reddit or a blog) that talks
             about films, series, books or games. We read its caption and picture and list every
-            title it names.
+            title it names. On Instagram we also read every slide and watch the video.
           </p>
           <p className="text-stone-400">
             Remove the ones that are wrong with ×, then add the rest in one go. Titles already in
@@ -280,6 +281,12 @@ export function LinkImportDialog({ groupId, userId, onAdded, triggerClassName }:
               {reading ? 'Reading…' : 'Find'}
             </Button>
           </form>
+
+          {reading && (
+            <p role="status" className="text-sm text-stone-400">
+              Looking through the whole post. A video can take half a minute.
+            </p>
+          )}
 
           {found && (
             <ul className="divide-y divide-stone-800/60 border border-stone-800/60">

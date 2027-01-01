@@ -3,7 +3,8 @@
 
 import type { ExternalWork } from '@/types';
 
-const norm = (s: string) =>
+/** A title without case, accents or punctuation, to compare two of them. */
+export const norm = (s: string) =>
   s
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -32,4 +33,23 @@ export function pickBest(
     results.find(sameYear) ??
     results[0]
   );
+}
+
+/**
+ * Do the words copied from the post really name this title? "Dune" names
+ * "Dune: Part Two"; "a trick" does not. Short names must match in full, or
+ * "If" would be found inside half the sentences in English.
+ */
+export function sameName(name: string, title: string): boolean {
+  const a = norm(name);
+  const b = norm(title);
+  if (a === b) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length >= 4 && ` ${long} `.includes(` ${short} `);
+}
+
+/** The same title, or one with a subtitle the other leaves out. */
+export function startsSame(a: string, b: string): boolean {
+  const [short, long] = [norm(a), norm(b)].sort((x, y) => x.length - y.length);
+  return short === long || (short.length > 0 && long.startsWith(`${short} `));
 }
