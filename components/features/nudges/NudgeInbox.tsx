@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { Info } from 'lucide-react';
 import { Dialog, DialogSheetBody, DialogSheetContent, DialogSheetFooter, DialogSheetHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
@@ -9,13 +11,16 @@ import { StatusMark } from '@/components/micro/StatusMark';
 import { ChoiceChip } from '@/components/micro/ChoiceChip';
 import { answerNudge } from '@/app/actions/nudges';
 import { blockedOffline } from '@/lib/offline';
-import { current, dayName, dayOf, verb, verbed, verbs, type Nudge, type NudgeWork } from '@/lib/nudges';
+import { SOMEDAY, current, dayName, dayOf, verb, verbed, verbs, type Nudge, type NudgeWork } from '@/lib/nudges';
 import type { ItemStatus } from '@/types';
+import type { SheetGroup } from '@/components/features/home/TitleSheet';
 import { NudgeStrip } from './NudgeStrip';
 
+const TitleSheetAlone = dynamic(() => import('@/components/features/home/TitleSheet').then((m) => m.TitleSheetAlone));
+
 // What the layout read, for whoever on the page shows it.
-interface Box { nudges: Nudge[]; ready: boolean; opened: string | null }
-let box: Box = { nudges: [], ready: false, opened: null };
+interface Box { nudges: Nudge[]; ready: boolean; opened: string | null; userId: string; nickname: string | null }
+let box: Box = { nudges: [], ready: false, opened: null, userId: '', nickname: null };
 const EMPTY = box;
 const listeners = new Set<() => void>();
 const set = (next: Partial<Box>) => {
@@ -29,6 +34,8 @@ const subscribe = (tell: () => void) => {
 const useBox = () => useSyncExternalStore(subscribe, () => box, () => EMPTY);
 /** False until the nudges table is in the database. */
 export const useNudgesReady = () => useBox().ready;
+/** Who would be sending, for sheets that are not told. */
+export const useNudgeSender = () => useBox();
 
 /** One pop-up per visit: the others wait on Home instead of queueing up in your face. */
 let popped = false;
@@ -44,8 +51,8 @@ function readSeen(userId: string): string[] {
 }
 
 /** On every page: a new nudge opens by itself, once. Closed without an answer it waits on Home. */
-export function NudgeInbox({ nudges, ready, userId }: { nudges: Nudge[]; ready: boolean; userId: string }) {
-  useEffect(() => set({ nudges, ready }), [nudges, ready]);
+export function NudgeInbox({ nudges, ready, userId, nickname, groups }: { nudges: Nudge[]; ready: boolean; userId: string; nickname: string | null; groups: SheetGroup[] }) {
+  useEffect(() => set({ nudges, ready, userId, nickname }), [nudges, ready, userId, nickname]);
   const { opened, nudges: list } = useBox();
 
   useEffect(() => {
@@ -66,7 +73,7 @@ export function NudgeInbox({ nudges, ready, userId }: { nudges: Nudge[]; ready: 
     return () => clearTimeout(timer);
   }, [list, opened, userId]);
 
-  return <NudgeSheet nudge={list.find((i) => i.id === opened) ?? null} />;
+  return <NudgeSheet nudge={list.find((i) => i.id === opened) ?? null} groups={groups} userId={userId} />;
 }
 
 /** On Home: what is waiting for an answer, and what you said yes to. */
@@ -89,7 +96,7 @@ export function NudgeReminders() {
   );
 }
 
-function NudgeSheet({ nudge }: { nudge: Nudge | null }) {
+function NudgeSheet({ nudge, groups, userId }: { nudge: Nudge | null; groups: SheetGroup[]; userId: string }) {
   // Keep the last one on screen while the sheet leaves.
   const [shown, setShown] = useState(nudge);
   if (nudge && nudge !== shown) setShown(nudge);
@@ -97,7 +104,7 @@ function NudgeSheet({ nudge }: { nudge: Nudge | null }) {
   return (
     <Dialog open={!!nudge} onOpenChange={(open) => !open && close()}>
       <DialogSheetContent open={!!nudge} onDismiss={close} aria-describedby={undefined} className="md:w-[min(36rem,calc(100vw-4rem))]">
-        {shown && <SheetInside key={shown.id} nudge={shown} onClose={close} />}
+        {shown && <SheetInside key={shown.id} nudge={shown} groups={groups} userId={userId} onClose={close} />}
       </DialogSheetContent>
     </Dialog>
   );
@@ -105,13 +112,15 @@ function NudgeSheet({ nudge }: { nudge: Nudge | null }) {
 
 /** The database gives the same two weeks (answer_nudge). */
 const ANSWERED_DAYS = 14;
+const SOMEDAY_DAYS = 30;
 
 /** What happens, step by step, with the marks the groups use for where somebody is. */
 function NudgePath({ nudge: i, day, trade }: { nudge: Nudge; day?: string; trade?: NudgeWork }) {
   const yes = i.status === 'accepted';
   const now = new Date();
   const until = i.due ?? (i.kind === 'together' ? day : dayOf(new Date(now.getTime() + ANSWERED_DAYS * 86_400_000)));
-  const when = until ? dayName(until, now) : '';
+  const someday = i.kind === 'together' && !i.days.length;
+  const when = someday ? SOMEDAY : until ? dayName(until, now) : '';
   const other = trade ?? i.offers[0];
   const [me, them] = i.sent ? [other, i.work] : [i.work, other];
   const end =
@@ -119,13 +128,13 @@ function NudgePath({ nudge: i, day, trade }: { nudge: Nudge; day?: string; trade
       ? `You ${verb(i.work.type)} it together`
       : i.kind === 'swap' && me && them
         ? `You ${verb(me.type)} ${me.title}, ${i.friend} ${verbs(them.type)} ${them.title}`
-        : `You ${verb(i.work.type)} it, then mark it finished`;
+        : `You ${verb(i.work.type)} it, then ${i.href ? 'mark it finished' : 'say so here'}`;
   const steps: { mark: ItemStatus; title: string; text: string }[] = [
     { mark: 'completed', title: i.sent ? `You asked ${i.friend}` : `${i.friend} asked you`, text: 'Only the two of you can see this' },
     i.sent
       ? { mark: 'completed', title: `${i.friend} said yes`, text: 'So it is on for both of you' }
       : { mark: yes ? 'completed' : 'plan_to_consume', title: yes ? 'You said yes' : 'You say yes', text: yes ? `${i.friend} has been told` : `${i.friend} gets told. “Not now” stays with you` },
-    { mark: yes ? 'consuming' : 'plan_to_consume', title: i.kind === 'together' ? when.replace(/^./, (c) => c.toUpperCase()) : `By ${when}`, text: `${end}. It waits on Home until then` },
+    { mark: yes ? 'consuming' : 'plan_to_consume', title: i.kind === 'together' ? when.replace(/^./, (c) => c.toUpperCase()) : `By ${when}`, text: `${end}. It waits on Home ${someday ? 'for a month' : 'until then'}` },
   ];
   return (
     <ol className="relative mt-6 border-t border-white/10 pt-5" aria-live="polite">
@@ -143,11 +152,15 @@ function NudgePath({ nudge: i, day, trade }: { nudge: Nudge; day?: string; trade
   );
 }
 
-function SheetInside({ nudge: i, onClose }: { nudge: Nudge; onClose: () => void }) {
+function SheetInside({ nudge: i, groups, userId, onClose }: { nudge: Nudge; groups: SheetGroup[]; userId: string; onClose: () => void }) {
   const { toast } = useToast();
   const [day, setDay] = useState(i.days.find((d) => d >= dayOf(new Date())) ?? i.days[0]);
   const [trade, setTrade] = useState(i.offers[0]);
   const [saving, setSaving] = useState(false);
+  // In none of your groups: its page opens here, to look before you answer or to add it to one.
+  const about = !i.sent && !i.href && i.work.external_id ? { external_id: i.work.external_id, type: i.work.type, title: i.work.title, year: i.work.year ?? null, image: i.work.image } : null;
+  const [looking, setLooking] = useState<boolean | null>(null);
+  const looked = looking !== null;
   const open = i.status === 'open';
   const mine = i.sent && i.kind === 'swap' ? i.offers[0] ?? i.work : i.work;
 
@@ -159,7 +172,7 @@ function SheetInside({ nudge: i, onClose }: { nudge: Nudge; onClose: () => void 
     if (error) return void toast({ message: error, tone: 'destructive' });
     if (what === 'accept') {
       // The sheet stays: the mark beside "You say yes" turns into a tick, and it says until when.
-      const due = i.kind === 'together' ? day : dayOf(new Date(Date.now() + ANSWERED_DAYS * 86_400_000));
+      const due = day ?? dayOf(new Date(Date.now() + (i.kind === 'together' ? SOMEDAY_DAYS : ANSWERED_DAYS) * 86_400_000));
       set({ nudges: box.nudges.map((x) => (x.id === i.id ? { ...x, status: 'accepted', due, offers: trade ? [trade] : [] } : x)) });
       return;
     }
@@ -176,6 +189,14 @@ function SheetInside({ nudge: i, onClose }: { nudge: Nudge; onClose: () => void 
       <DialogSheetBody>
         {/* The card itself, and it follows what you pick below. */}
         <NudgeStrip bare nudge={{ ...i, days: day ? [day] : i.days, offers: trade ? [trade] : i.offers }} />
+        {about && (
+          <>
+            <Button variant="ghost" size="sm" className="mt-2 min-h-10 max-w-full gap-1.5 text-stone-200" onClick={() => setLooking(true)}>
+              <Info className="h-3.5 w-3.5 shrink-0" aria-hidden /> <span className="truncate">About {about.title}</span>
+            </Button>
+            {looked && <TitleSheetAlone work={looking ? about : null} onClose={() => setLooking(false)} groups={groups} userId={userId} />}
+          </>
+        )}
         {open && i.kind === 'together' && i.days.length > 1 && (
           <div role="group" aria-label="Which evening?" className="mt-5 space-y-2">
             <p className="text-[13px] text-stone-300">Which evening?</p>

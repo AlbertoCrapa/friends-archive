@@ -11,7 +11,7 @@
 --   swap       "I watch one of these if you watch this"
 --   forgotten  "this has been on your list for months"
 --
--- PRIVATE: only the two of them can read it, and the sender cannot see that an
+-- PRIVATE: only the two of them can read it, and the sender cannot see that a
 -- nudge was turned down or is unanswered, only that it was accepted.
 --
 -- Depends on: profiles, group_members, media_items, consumption_records,

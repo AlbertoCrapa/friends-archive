@@ -27,6 +27,7 @@ This document is the complete, authoritative guide to configuring Supabase for T
 14. [Migration — Item-Delete Notifications](#14-migration--item-delete-notifications)
 15. [Migration — "Not Interested" Status](#15-migration--not-interested-status)
 16. [Migration — Item Artwork](#16-migration--item-artwork)
+17. [Later migrations, in order](#17-later-migrations-in-order)
 
 ---
 
@@ -74,7 +75,10 @@ SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 | ------------------------------- | ------------------------------------------------------------------- | ------------------------- |
 | `NEXT_PUBLIC_SUPABASE_URL`      | `lib/supabase/client.ts`, `lib/supabase/server.ts`, `middleware.ts` | Yes (safe)                |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `lib/supabase/client.ts`, `lib/supabase/server.ts`, `middleware.ts` | Yes (safe — RLS enforced) |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server-only scripts, admin operations                               | **Never**                 |
+| `SUPABASE_SERVICE_ROLE_KEY`     | `/admin` and the API meter (`lib/supabase/service.ts`, `lib/usage/`) | **Never**                 |
+| `ADMIN_EMAILS`                  | Who can open `/admin`, separated by commas                          | **Never**                 |
+| `TMDB_API_KEY`, `RAWG_API_KEY`, `OMDB_API_KEY`, `GEMINI_API_KEY` | Optional outside services, see [API_USAGE.md](API_USAGE.md) | **Never** |
+| `NEXT_PUBLIC_MAPBOX_TOKEN`      | Optional: maps and cinema search                                    | Yes (restrict it to your domains) |
 
 ---
 
@@ -1306,8 +1310,7 @@ so it cannot be bypassed by calling the API directly.
 1. Go to **Authentication → URL Configuration**.
 2. Set **Site URL** to `http://localhost:3000` for development (`https://thefriendsarchive.com` for prod).
 3. Add the following to **Redirect URLs**:
-   - `http://localhost:3000/auth/callback`
-   - `https://thefriendsarchive.com/auth/callback`
+   - `http://localhost:3000/update-password`
    - `https://thefriendsarchive.com/update-password` (password reset)
    - `https://www.thefriendsarchive.com/update-password` (same, while `www` serves the app)
 
@@ -1408,7 +1411,7 @@ const { data } = await supabase
 
 **Server Components for initial data load.** Pages that display data use Next.js Server Components to fetch on the server, avoiding a client-side fetch on page load.
 
-**Zustand for stable UI state only.** Zustand is used only for ephemeral UI state (open dialogs, active tabs, filter state). It must not be used as a client-side cache for server data — that would create stale-data problems.
+**Pages stay on the device.** Going back to a page opened minutes ago asks nothing (`staleTimes` in `next.config.ts`); your own changes mark it old (`lib/freshness.ts`).
 
 ### Watching for Growth
 
@@ -2349,3 +2352,29 @@ provider search payload at add time (no extra call). An item linked **before**
 this migration gets one when a member opens **Edit → Fetch artwork**, which
 spends a single provider call on demand — deliberately not a mass job, since the
 free RAWG quota is shared by the whole app (§ 8).
+
+---
+
+## 17. Later migrations, in order
+
+From here on the SQL lives only in `docs/migrations/`. Each file explains itself at the top and is
+safe to run twice. Paste them one at a time, in this order.
+
+| File | What it adds |
+| --- | --- |
+| `2026-09-19_item_artwork_backfill.sql` | Optional, only for the original database: artwork for 32 titles it already had |
+| `2026-09-20_item_ratings.sql` | A 1–5 rating (moved by `2026-12-26_personal_rating`) |
+| `2026-09-22_api_usage.sql` | The meter behind `/admin` |
+| `2026-09-22_supabase_footprint.sql` | How much of the free plan is used |
+| `2026-12-10_activity_notifications.sql` | Notifications for added titles and comments |
+| `2026-12-10_favourite_people.sql` | Following people |
+| `2026-12-25_admin_overview.sql` | The admin overview, and `migration_status()` |
+| `2026-12-25_security_hardening.sql` | Closes functions to visitors. **Do not skip it** |
+| `2026-12-26_favourite_cinemas.sql` | Favourite cinemas |
+| `2026-12-26_personal_rating.sql` | The rating survives a change of status |
+| `2026-12-31_nudges.sql` | Nudges between friends |
+| `2026-12-31_write_limits.sql` | Ceilings on what one member can write |
+| `2026-12-31_nudges_any_title.sql` | Nudges about a title that is in no group. Needs `2026-12-31_nudges.sql` |
+
+`SELECT * FROM public.migration_status();` says which ones a database has had, up to 2026-12-26.
+Tables and functions are described in [DATA_MODEL.md](DATA_MODEL.md) § 3.10–3.15.

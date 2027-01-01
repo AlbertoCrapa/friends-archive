@@ -1,5 +1,8 @@
 # UI Audit — The Friends Archive
 
+> **History, not a description of the app today.** An audit of the first interface, June 2026. Its fonts and amber accent are gone. For how things are now, read
+> [.github/copilot-instructions.md](../.github/copilot-instructions.md).
+
 Date: 2026-06-01  
 Scope: Observation-only audit (no production UI code changes yet)
 

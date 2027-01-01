@@ -17,6 +17,14 @@ export interface NudgeWork {
   type: MediaType;
   image: string | null;
   since?: string;
+  /** Which title it is, outside any group. */
+  external_id?: string | null;
+  year?: number | null;
+}
+
+/** What a nudge is about: a title of a group (it has an id), or any title at all. */
+export interface NudgeTarget extends NudgeWork {
+  groupId?: string;
 }
 
 export interface Nudge {
@@ -30,6 +38,7 @@ export interface Nudge {
   work: NudgeWork;
   note: string | null;
   tone: NudgeTone | null;
+  /** Together: the evenings offered. None means one of these days. */
   days: string[];
   offers: NudgeWork[];
   due: string | null;
@@ -47,14 +56,15 @@ export const dayOf = (date: Date) => `${date.getFullYear()}-${String(date.getMon
 export function current(nudges: Nudge[], now: Date): Nudge[] {
   const today = dayOf(now);
   return nudges
+    // Every evening it named is gone. One that named none is still good.
+    .filter((i) => i.status === 'accepted' || !i.days.length || i.days.some((d) => d >= today))
     .map((i) => (i.kind === 'together' && i.status === 'open' ? { ...i, days: i.days.filter((d) => d >= today) } : i))
-    .filter((i) =>
-      i.status === 'accepted'
-        ? !i.due || i.due >= today
-        : now.getTime() - Date.parse(i.created_at) < OPEN_DAYS * 86_400_000 && (i.kind !== 'together' || i.days.length > 0),
-    )
+    .filter((i) => (i.status === 'accepted' ? !i.due || i.due >= today : now.getTime() - Date.parse(i.created_at) < OPEN_DAYS * 86_400_000))
     .sort((a, b) => Number(a.status === 'accepted') - Number(b.status === 'accepted') || (a.due ?? '').localeCompare(b.due ?? '') || b.created_at.localeCompare(a.created_at));
 }
+
+/** An evening together that names no evening. */
+export const SOMEDAY = 'one of these days';
 
 /** "Today", "Tomorrow", "Friday", then "14 Jan". */
 export function dayName(day: string, now: Date): string {

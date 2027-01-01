@@ -72,5 +72,8 @@ Emotional goal: the confidence you feel picking up a tool that was made carefull
    Muted greys (`#52525b`, `#71717a`) are for hairlines and decoration, never for
    words. `prefers-reduced-motion` gets a real static composition, not a faster
    animation.
-5. **Say the true thing.** Free and open source, stated plainly, is a stronger
+5. **Fun without pressure.** Nudges exist to make people smile and come back, so
+   they get the playful drawings the rest of the app does without. No streaks, no
+   points, and nobody is told they were turned down.
+6. **Say the true thing.** Free and open source, stated plainly, is a stronger
    pitch than manufactured urgency.

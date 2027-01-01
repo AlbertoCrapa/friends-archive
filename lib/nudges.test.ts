@@ -11,9 +11,10 @@ const list = current([
   make('late', { status: 'accepted', due: '2026-12-30' }),
   make('old', { created_at: '2026-12-01T10:00:00Z' }),
   make('evening gone', { kind: 'together', days: ['2026-12-30'] }),
+  make('someday', { kind: 'together', created_at: '2026-12-29T10:00:00Z' }),
   make('evenings', { kind: 'together', days: ['2026-12-30', '2027-01-01'] }),
 ], now);
-assert.deepEqual(list.map((i) => i.id), ['evenings', 'due today', 'due later']);
+assert.deepEqual(list.map((i) => i.id), ['evenings', 'someday', 'due today', 'due later']);
 assert.deepEqual(list[0].days, ['2027-01-01']);
 assert.equal(dayName('2026-12-31', now), 'today');
 assert.equal(dayName('2027-01-01', now), 'tomorrow');

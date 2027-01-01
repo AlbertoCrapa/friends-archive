@@ -6,7 +6,8 @@
 // where the group itself would be.
 
 import { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Plus, Send, X } from 'lucide-react';
 import { Dialog, DialogClose, DialogSheetBody, DialogSheetContent } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,9 @@ import { useArchiveImport } from '@/components/features/groups/ArchiveImport';
 import { useToast } from '@/components/ui/toast';
 import { enqueue, isOffline } from '@/lib/offline';
 import type { RailWork } from '@/lib/home';
+import { useNudgeSender } from '@/components/features/nudges/NudgeInbox';
+
+const NudgeFriend = dynamic(() => import('@/components/features/nudges/NudgeFriend').then((m) => m.NudgeFriend));
 
 export interface SheetGroup {
   id: string;
@@ -60,6 +64,11 @@ export function useAddWork(userId: string) {
   };
 }
 
+/** The same sheet for a place that has no rail to add from (a nudge). */
+export function TitleSheetAlone({ userId, ...rest }: { work: RailWork | null; onClose: () => void; groups: SheetGroup[]; userId: string }) {
+  return <TitleSheet {...rest} onAdd={useAddWork(userId)} />;
+}
+
 export function TitleSheet({
   work,
   onClose,
@@ -84,12 +93,15 @@ export function TitleSheet({
     if (work) setShown(work);
   }, [work]);
   const w = work ?? shown;
+  const sender = useNudgeSender();
+  const [asking, setAsking] = useState(false);
 
   function add(group: SheetGroup) {
     if (w && onAdd(w, group)) onClose();
   }
 
-  const addButton = (
+  const actions = (
+    <div className="space-y-2">
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button className="w-full" size="lg">
@@ -109,6 +121,12 @@ export function TitleSheet({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    {sender.ready && (
+      <Button variant="secondary" size="lg" className="w-full" onClick={() => setAsking(true)}>
+        <Send /> Nudge a friend
+      </Button>
+    )}
+    </div>
   );
 
   return (
@@ -121,6 +139,15 @@ export function TitleSheet({
       >
         {w && (
           <>
+            {asking && open && (
+              <NudgeFriend
+                item={{ title: w.title, type: w.type, image: w.image, external_id: w.external_id, year: w.year }}
+                userId={sender.userId}
+                nickname={sender.nickname}
+                open
+                onClose={() => setAsking(false)}
+              />
+            )}
             <SheetBar type={w.type}>
               <DialogClose asChild>
                 <Button variant="ghost" size="icon" className="h-9 w-9 text-stone-400 hover:text-stone-100" title="Close">
@@ -141,12 +168,12 @@ export function TitleSheet({
               <div className="relative gap-x-10 px-4 pb-6 pt-4 md:grid md:grid-cols-[minmax(0,1fr)_19rem] md:px-6">
                 <div>
                   <WorkIntro title={w.title} type={w.type} image={w.image} year={w.year} about="What it is, and a way to add it to a group." story={story} state={state} />
-                  <div className="mt-4 md:hidden">{addButton}</div>
+                  <div className="mt-4 md:hidden">{actions}</div>
                   <WorkStory story={story} state={state} hasLink critics={critics} loading={loading} />
                 </div>
                 <aside>
                   <div className="md:sticky md:top-6">
-                    <div className="hidden md:block">{addButton}</div>
+                    <div className="hidden md:block">{actions}</div>
                     <WhereToGet where={story?.where} country={story?.where_country} source={story?.where_source} type={w.type} />
                     <WorkFacts facts={story?.facts} />
                   </div>

@@ -18,6 +18,12 @@ This document is the authoritative reference for the database schema of The Frie
    - [group_join_requests](#37-group_join_requests)
    - [comments](#38-comments)
    - [item_statuses](#39-item_statuses)
+   - [notifications](#310-notifications)
+   - [nudges](#311-nudges)
+   - [favourite_people and favourite_cinemas](#312-favourite_people-and-favourite_cinemas)
+   - [allowed_emails](#313-allowed_emails)
+   - [api_usage](#314-api_usage)
+   - [Ceilings on writing](#315-ceilings-on-writing)
 4. [Relationships and Foreign Keys](#4-relationships-and-foreign-keys)
 5. [Indexes](#5-indexes)
 6. [Design Rationale](#6-design-rationale)
@@ -64,11 +70,13 @@ subscriptions                                           │
                           consumption_records     item_statuses         comments
 ```
 
-The nine tables form three logical layers:
+The tables form five logical layers. The diagram shows the first three; the others hang off a member and are described in § 3.10–3.14:
 
 1. **Identity layer** — `profiles`, `subscriptions`
 2. **Organisation layer** — `groups`, `group_members`, `group_join_requests`
 3. **Content layer** — `media_items`, `item_statuses`, `consumption_records`, `comments`
+4. **Between people** — `notifications`, `nudges`, and the private lists `favourite_people`, `favourite_cinemas`
+5. **Operator layer** — `allowed_emails`, `api_usage`: no member can read them
 
 ---
 
@@ -89,7 +97,7 @@ CREATE TYPE media_type AS ENUM ('movie', 'tv_series', 'book', 'video_game');
 | `book`       | Books     |
 | `video_game` | Games     |
 
-> **Critical:** The value `movie` is the only acceptable identifier for cinema content in the entire codebase. The word "film" or "films" must not appear anywhere.
+> **Critical:** The value `movie` is the only acceptable identifier for cinema content in the entire codebase. Never store "film" as a type; in prose it is fine.
 
 ---
 
@@ -180,6 +188,8 @@ CREATE TYPE subscription_plan AS ENUM ('free', 'premium', 'enterprise');
 | `free`       | 2                | 5                     |
 | `premium`    | 10               | Unlimited             |
 | `enterprise` | Unlimited        | Unlimited             |
+
+The app is free and sells nothing: there is no pricing page, and a plan is changed by hand with the service role.
 
 ---
 
@@ -501,6 +511,93 @@ Per-item discussion. One row per comment written by a group member on a single `
 
 ---
 
+### 3.10 `notifications`
+
+What the bell shows, apart from join requests (those are read from their own rows, § 6.6). One row per recipient.
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `user_id` | `UUID` | Who receives it. FK to `profiles`, CASCADE |
+| `group_id` | `UUID` NULL | FK to `groups`, CASCADE. NULL when it is about no group (nudges) |
+| `actor_id` | `UUID` NULL | Who caused it. FK to `profiles`, SET NULL |
+| `type` | `TEXT` | `item_deleted`, `item_added`, `comment_added`, `generic` |
+| `payload` | `JSONB` | What is needed to show it even after its source is gone |
+| `read_at` | `TIMESTAMPTZ` NULL | NULL = unread |
+
+Written only by `SECURITY DEFINER` functions: the triggers `notify_item_deleted`, `notify_item_added`, `notify_comment_added`, and the nudge functions (`generic`). Titles added by one person within an hour are counted in one unread row, so an import is not a hundred notifications. Scripts: `2026-07-23_item_delete_notifications.sql`, `2026-12-10_activity_notifications.sql`.
+
+---
+
+### 3.11 `nudges`
+
+One member points another at a title. Scripts: `2026-12-31_nudges.sql`, then `2026-12-31_nudges_any_title.sql`.
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `UUID` | Primary key |
+| `sender_id`, `recipient_id` | `UUID` | FK to `profiles` |
+| `kind` | `TEXT` | `for` (you would love it), `together` (pick an evening), `swap` (I take yours), `forgotten` (still on our list) |
+| `status` | `TEXT` | `open` → `accepted` or `declined`; `accepted` → `done` or `declined` |
+| `item_id` | `UUID` NULL | The title, when it was sent from a group. NULL when it was sent from outside one |
+| `external_id` | `TEXT` NULL | Which title it is, whichever group holds it. NULL for manual entries and older rows |
+| `work`, `offers` | `JSONB` | Snapshots of the title, and of what is offered in a swap: the recipient may not be in that group |
+| `note` | `TEXT` NULL | The sender's line, 80 characters |
+| `days`, `due` | `DATE[]`, `DATE` | Evenings proposed (none means "one of these days"); the one chosen, or how long a yes lasts: 14 days, 30 for an evening with no day |
+| `trade_id`, `sender_done` | `UUID`, `BOOLEAN` | A swap's other half, and whether the sender finished it |
+| `tone` | `TEXT` NULL | Background the sender picked, for `for` and `swap` |
+
+**Access.** Nobody inserts, updates or deletes directly. The recipient reads their own rows. The sender reads a row only once it is `accepted` or `done`, so a "not now" is never shown to them.
+
+| Function | Who calls it | What it does |
+| --- | --- | --- |
+| `send_nudge` | A member | About a title of one of their groups |
+| `send_nudge_work` | A member | About any title. The work comes from the browser, so only its known fields are kept, each checked |
+| `nudge_people` | The two above only | Every rule, once. Returns how many were sent, without saying who was left out |
+| `answer_nudge` | The recipient | `accept`, `decline`, `done` |
+| `close_nudges_on_finish` | Trigger on `consumption_records` | Closes the nudge when the title is finished in any group. It can never make that write fail |
+
+**Limits**, per friend: they must share a group with the sender and not have finished or passed on the title; one of each kind waiting; three days between two of a kind, unless the answer was yes; the same title once in 30 days, wherever it is sent from; five a week without a yes; a rest after three "not now" in two weeks. And 50 a day per sender. An open nudge and a declined one count the same, so the sender cannot tell them apart.
+
+**A yes writes nothing to a list.** A status needs a title in a group. With no group, `done` is said on the nudge itself, and closes it.
+
+Unanswered nudges stop showing after 14 days (`current()` in `lib/nudges.ts`); nothing has to run for that.
+
+---
+
+### 3.12 `favourite_people` and `favourite_cinemas`
+
+Private lists: a member reads, adds and removes only their own rows, and nobody updates one. Primary key: the member and the thing.
+
+| Table | Holds | At most | Script |
+| --- | --- | --- | --- |
+| `favourite_people` | TMDB `person_id`, `name`, `photo` | 200 | `2026-12-10_favourite_people.sql` |
+| `favourite_cinemas` | `cinema_id` (its position), `name`, `address`, `image`, `webtic_id` | 30 | `2026-12-26_favourite_cinemas.sql` |
+
+The caps are triggers, not policies: a policy that reads its own table recurses.
+
+---
+
+### 3.13 `allowed_emails`
+
+Who may create an account (`email`, `note`). RLS on, no policies: read only by the sign-up hook. See [SUPABASE_SETUP.md §13](SUPABASE_SETUP.md#13-migration--signup-email-allowlist).
+
+---
+
+### 3.14 `api_usage`
+
+One row per call to an outside service: `provider`, `endpoint` without ids or keys, `ok`, `status`, `cached`, `duration_ms`, `created_at`. Service role only. Summed by the views `api_usage_daily` and `api_usage_endpoints_30d`, trimmed by `prune_api_usage()`. See [API_USAGE.md](API_USAGE.md).
+
+`/admin` also calls three read-only functions, service role only: `supabase_footprint()`, `admin_overview()` and `migration_status()`. The last one knows the migrations up to 2026-12-26.
+
+---
+
+### 3.15 Ceilings on writing
+
+A member can reach the database without the app, so `2026-12-31_write_limits.sql` caps what one can write: 10,000 titles in a group, 300 comments by one member under one title, 64 KB of `metadata` on a title. Only new writes are checked.
+
+---
+
 ## 4. Relationships and Foreign Keys
 
 ```
@@ -722,7 +819,7 @@ owner sees the request (notification bell, group settings)
 
 **Why private group metadata is readable by all authenticated users:** the `groups` SELECT policy is `USING (true)`. This is deliberate — a private group's shared link must render a blocked page showing the group's *name* and a request button. Only metadata (name, description, visibility, owner) is exposed; `group_members`, `media_items`, and `consumption_records` all keep member-only policies for private groups. Treat private group names/descriptions accordingly: they are visible to anyone with an account who has the link.
 
-**Notifications are derived, not stored:** there is no separate notifications table. The owner's notification bell is simply a query for `status = 'pending'` requests on groups they own; the requester's "pending / declined" states come from their own rows. The requester's **"accepted" notification** ("X accepted you, you're now part of the group") is likewise derived — a query for the requester's own rows with `status = 'approved'` and `resolved_at` within a recent time window (14 days), with `resolved_by` joined for the approver's nickname. Because there is no read/unread bookkeeping, the time window is what keeps the accepted list from growing forever. No extra writes, nothing to get out of sync.
+**Join-request notifications are derived, not stored** (everything else in the bell is in `notifications`, § 3.10). The owner's notification bell is simply a query for `status = 'pending'` requests on groups they own; the requester's "pending / declined" states come from their own rows. The requester's **"accepted" notification** ("X accepted you, you're now part of the group") is likewise derived — a query for the requester's own rows with `status = 'approved'` and `resolved_at` within a recent time window (14 days), with `resolved_by` joined for the approver's nickname. Because there is no read/unread bookkeeping, the time window is what keeps the accepted list from growing forever. No extra writes, nothing to get out of sync.
 
 ---
 
@@ -914,7 +1011,7 @@ Deleting the origin row solves the second point for free: the cascade takes the 
 **Two consequences to know about:**
 
 - **Deep links to a moved item break.** `?item=<id>` names a row that no longer exists; the archive drops the parameter rather than leaving a dead one (see `GroupMediaSection`). Copies and moves both produce a new id, so a link sent before the move points at the old entry, not the new one.
-- **The origin group is told it was deleted.** The `BEFORE DELETE` trigger `notify_item_deleted()` fires on the move's second write, so the other members get an `item_deleted` notification rather than an "it moved" one. That is truthful about the effect on *their* archive but not about the cause. Distinguishing the two would need a new `notifications.type` value (`item_moved`) past the `notification_type_valid` CHECK and a flag the trigger can read — a migration, not a frontend change. No UI reads the `notifications` table yet, so nothing currently shows either.
+- **The origin group is told it was deleted.** The `BEFORE DELETE` trigger `notify_item_deleted()` fires on the move's second write, so the other members get an `item_deleted` notification rather than an "it moved" one. That is truthful about the effect on *their* archive but not about the cause. Distinguishing the two would need a new `notifications.type` value (`item_moved`) past the `notification_type_valid` CHECK and a flag the trigger can read — a migration, not a frontend change.
 
 **Duplicates never travel.** Before anything is written, the destination is read and matched against the selection on `external_id` when there is one (identical across groups for the same work — § 3.5) and on the import rule (`title` + `type`, see `lib/groupArchive.ts`) when there is not. A match stays where it is under *both* verbs: copying it would put the same work twice in the destination, and moving it would do that *and* empty the origin.
 
@@ -1044,6 +1141,18 @@ For each table and operation, this matrix shows what is permitted for each actor
 
 Private to its owner, on the profile page too: the cinemas you go to say where you live. Read, insert and delete are limited to `user_id = auth.uid()`; nobody updates a row. At most 30 per member (trigger). Script: `docs/migrations/2026-12-26_favourite_cinemas.sql`.
 
+### `favourite_people`
+
+The same rules as `favourite_cinemas`, at most 200 per member.
+
+### `nudges`
+
+Read by the recipient, and by the sender once accepted or done. Written by nobody directly, see § 3.11.
+
+### `allowed_emails`, `api_usage`
+
+No policies: only the service role.
+
 ### `notifications`
 
 - **Recipient** — Authenticated user whose `user_id` is on the specific `notifications` row.
@@ -1055,7 +1164,7 @@ Private to its owner, on the profile page too: the cinemas you go to say where y
 | UPDATE    | ✗    | ✗                    | ✅ (own only, mark read) | ✅ |
 | DELETE    | ✗    | ✗                    | ✅ (own only, dismiss)   | ✅ |
 
-> Stored notifications (currently only `item_deleted`). There is **no INSERT policy** — rows are written solely by the `notify_item_deleted()` `SECURITY DEFINER` trigger when a member deletes a shared item, so notifications cannot be forged. Recipients read/mark-read/dismiss only their own. See [SUPABASE_SETUP.md §14](SUPABASE_SETUP.md#14-migration--item-delete-notifications).
+> There is **no INSERT policy**: rows are written only by `SECURITY DEFINER` functions (§ 3.10), so notifications cannot be forged. Recipients read/mark-read/dismiss only their own. See [SUPABASE_SETUP.md §14](SUPABASE_SETUP.md#14-migration--item-delete-notifications).
 
 ---
 
@@ -1202,7 +1311,3 @@ export type MediaMetadata =
 ```
 
 When reading `metadata` from Supabase, cast it to the appropriate type based on the item's `type` field.
-
-## Nudges (`2026-12-31_nudges.sql`)
-
-`public.nudges`: one member asks another to watch, read or play a title of a shared list (`for`, `together`, `swap`, `forgotten`). Written only through `send_nudge` and `answer_nudge`; no insert, update or delete policy. The recipient reads their own rows; the sender reads a row only once it is `accepted` or `done`, so a "not now" is never shown. `work` and `offers` are snapshots, because the recipient may not be in the title's group. Finishing the title closes the nudge through a trigger on `consumption_records` that can never fail the write. How often one friend can nudge another is decided inside `send_nudge`, by time and never by answer, so a refusal cannot be guessed. Unanswered ones stop showing after 14 days (`lib/nudges.ts`), nothing has to run for that. `tone` is the background the sender picked for `for` and `swap`; the drawings are `public/nudges/*.webp`, made from `scripts/nudge-art.html`.

@@ -404,7 +404,7 @@ function SheetBody({
       ) : null}
 
       {/* Actions live in one bar at the top, in the same place in both shapes. */}
-      {asking ? <NudgeFriend item={item} userId={userId} nickname={currentUserNickname} open onClose={() => setAsking(false)} /> : null}
+      {asking ? <NudgeFriend item={{ id: item.id, groupId: item.group_id, title: item.title, type: item.type, image: item.image_url ?? null, since: item.created_at, external_id: item.external_id }} userId={userId} nickname={currentUserNickname} open onClose={() => setAsking(false)} /> : null}
       <SheetBar type={item.type}>
         {isMember && nudgesReady && members.length > 1 ? (
           <Button variant="secondary" size="sm" className="h-9 gap-1.5" onClick={() => setAsking(true)}>

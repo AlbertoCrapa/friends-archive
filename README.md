@@ -34,10 +34,24 @@ accounts are approved by email: ask from the [sign-up page](https://www.thefrien
 **Decide what to watch**
 
 - **Tonight:** say who is there, and the app picks from the group's list, leaving out what anyone
-  present has already seen or passed on. Filter by length or streaming service.
+  present has already seen or passed on. Filter by length or by the
+  streaming services you have.
 - IMDb, Rotten Tomatoes and Metacritic scores, awards and reviews on every film and series.
 - Recommendations that follow what the group rated highest, and say why.
 - News, new releases and the people you follow, on Home.
+
+**Nudge a friend**
+
+- Send one friend, or several, a title you think they will love, from any page and even if it is in
+  no group. Propose an evening together, swap one title for another, or remind them of something
+  forgotten in the list.
+- They answer when they open the app. You hear a yes, never a "not now", and there are limits so
+  nobody gets pestered.
+
+**Find anything**
+
+- One search for films, series, games, books and people, with filters. It looks through your own
+  groups first.
 
 **Go to the cinema**
 
@@ -98,6 +112,7 @@ Offline mode is best tried on a production build: `npm run build && npm start`.
 | [components](components) | The interface: features, layout and shared controls |
 | [lib](lib) | Logic, data providers and the Supabase clients |
 | [docs](docs) | [Data model](docs/DATA_MODEL.md), [database setup](docs/SUPABASE_SETUP.md), [API usage](docs/API_USAGE.md) and migrations |
+| [.github/copilot-instructions.md](.github/copilot-instructions.md) | How the app works today and the rules for changing it, for people and AI assistants |
 
 ## Data sources
 

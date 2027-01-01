@@ -1,5 +1,9 @@
 # Project Plan — The Friends Archive Migration
 
+> **History, not a description of the app today.** This was the plan for moving from the first version to Next.js and Supabase, finished in 2026.
+> Some pages in it (pricing, upgrade, discover) were dropped or changed. For how things are now, read
+> [.github/copilot-instructions.md](../.github/copilot-instructions.md).
+
 This document contains the complete restructuring roadmap for migrating The Friends Archive from its current architecture (Vite SPA + Vercel in-memory serverless function) to a production-ready Next.js 15 + Supabase application.
 
 ---

@@ -10,14 +10,13 @@ import { ChoiceChip } from '@/components/micro/ChoiceChip';
 import { sendNudge } from '@/app/actions/nudges';
 import { createClient } from '@/lib/supabase/client';
 import { blockedOffline } from '@/lib/offline';
-import { canTone, dayName, dayOf, toneOf, TONES, verb, type NudgeKind, type NudgeTone, type NudgeWork } from '@/lib/nudges';
-import type { MediaItemWithDetails } from '@/types';
+import { SOMEDAY, canTone, dayName, dayOf, toneOf, TONES, verb, type NudgeKind, type NudgeTarget, type NudgeTone, type NudgeWork } from '@/lib/nudges';
 import { NudgeStrip } from './NudgeStrip';
 import { PosterChoice } from './NudgeInbox';
 
 const KINDS: { value: NudgeKind; label: string; what: string; lines: string[] }[] = [
   { value: 'for', label: 'For you', what: 'You think they would love it', lines: ['The ending is so you', 'Trust me on this one'] },
-  { value: 'together', label: 'Together', what: 'You offer evenings, they choose', lines: ['Big screen, my place', 'I bring the popcorn'] },
+  { value: 'together', label: 'Together', what: 'Offer some evenings, or leave it open', lines: ['Big screen, my place', 'I bring the popcorn'] },
   { value: 'swap', label: 'Swap', what: 'They take this, you take one back', lines: ['Fair is fair', 'You will thank me'] },
   { value: 'forgotten', label: 'Reminder', what: 'It has been on the list too long', lines: ['It misses you', 'This weekend?'] },
 ];
@@ -26,8 +25,8 @@ type Offer = NudgeWork & { id: string };
 const MAX_OFFERS = 3;
 const MAX_DAYS = 5;
 
-/** From a title of the group: ask one friend, several, or whole groups. */
-export function NudgeFriend({ item, userId, nickname, open, onClose }: { item: MediaItemWithDetails; userId: string; nickname: string | null; open: boolean; onClose: () => void }) {
+/** From any title: ask one friend, several, or whole groups. */
+export function NudgeFriend({ item, userId, nickname, open, onClose }: { item: NudgeTarget; userId: string; nickname: string | null; open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogSheetContent open={open} onDismiss={onClose} aria-describedby={undefined} className="md:w-[min(60rem,calc(100vw-4rem))]">
@@ -39,7 +38,7 @@ export function NudgeFriend({ item, userId, nickname, open, onClose }: { item: M
 
 const toggle = (list: string[], id: string, max = 50) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id].slice(-max));
 
-function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails; userId: string; nickname: string | null; onClose: () => void }) {
+function Form({ item, userId, nickname, onClose }: { item: NudgeTarget; userId: string; nickname: string | null; onClose: () => void }) {
   const { toast } = useToast();
   const [kind, setKind] = useState<NudgeKind>('for');
   const [circles, setCircles] = useState<Circle[] | null>(null);
@@ -64,24 +63,29 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
         byGroup.set(row.group_id, c);
       }
       // Members of public groups can be read by anyone: only the groups you are in count.
-      setCircles([...byGroup.values()].filter((c) => c.in && c.people.length > 0).sort((a, b) => Number(b.id === item.group_id) - Number(a.id === item.group_id)));
+      setCircles([...byGroup.values()].filter((c) => c.in && c.people.length > 0).sort((a, b) => Number(b.id === item.groupId) - Number(a.id === item.groupId)));
     });
     return () => void (alive = false);
-  }, [item.group_id, userId]);
+  }, [item.groupId, userId]);
 
+  // What you can offer back: this group's titles, or those of all your groups.
+  const from = item.groupId ?? circles?.map((c) => c.id).join(',');
   useEffect(() => {
-    if (kind !== 'swap' || mine) return;
+    if (kind !== 'swap' || mine || from === undefined) return;
     let alive = true;
     const supabase = createClient();
     void Promise.all([
-      supabase.from('media_items').select('id, title, type, image_url').eq('group_id', item.group_id).neq('id', item.id).order('created_at', { ascending: false }).limit(120),
+      supabase.from('media_items').select('id, title, type, image_url, external_id').in('group_id', from.split(',').filter(Boolean)).order('created_at', { ascending: false }).limit(120),
       supabase.from('consumption_records').select('media_item_id').eq('user_id', userId),
     ]).then(([{ data: rows }, { data: done }]) => {
       const finished = new Set((done ?? []).map((d) => d.media_item_id));
-      if (alive) setMine((rows ?? []).filter((r) => !finished.has(r.id)).slice(0, 30).map((r) => ({ id: r.id, title: r.title, type: r.type, image: r.image_url })));
+      const same = (r: { id: string; external_id: string | null }) => r.id === item.id || (!!r.external_id && r.external_id === item.external_id);
+      // The same film can be in two of your groups.
+      const once = new Map((rows ?? []).filter((r) => !finished.has(r.id) && !same(r)).map((r) => [r.external_id ?? r.id, r]));
+      if (alive) setMine([...once.values()].slice(0, 30).map((r) => ({ id: r.id, title: r.title, type: r.type, image: r.image_url })));
     });
     return () => void (alive = false);
-  }, [kind, mine, item.group_id, item.id, userId]);
+  }, [kind, mine, from, item.id, item.external_id, userId]);
 
   const what = KINDS.find((k) => k.value === kind)!;
   const people = [...new Map((circles ?? []).flatMap((c) => c.people).map((p) => [p.id, p])).values()];
@@ -89,12 +93,12 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
   const evenings = Array.from({ length: 14 }, (_, i) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
   const picked = offers.flatMap((id) => mine?.find((m) => m.id === id) ?? []);
   const sortedDays = [...days].sort();
-  const missing = to.length === 0 ? 'Choose a friend' : kind === 'together' && days.length === 0 ? 'Choose an evening' : kind === 'swap' && offers.length === 0 ? 'Choose what you offer' : null;
+  const missing = to.length === 0 ? 'Choose a friend' : kind === 'swap' && offers.length === 0 ? 'Choose what you offer' : null;
 
   async function send() {
     if (missing || blockedOffline(toast)) return;
     setSending(true);
-    const { sent, error } = await sendNudge({ item: item.id, to, kind, note, days: kind === 'together' ? sortedDays : [], offers: kind === 'swap' ? offers : [], tone: canTone(kind) ? tone : null }).catch(() => ({ sent: 0, error: 'Could not send. Try again.' }));
+    const { sent, error } = await sendNudge({ about: item, to, kind, note, days: kind === 'together' ? sortedDays : [], offers: kind === 'swap' ? offers : [], tone: canTone(kind) ? tone : null }).catch(() => ({ sent: 0, error: 'Could not send. Try again.' }));
     setSending(false);
     if (error) return void toast({ message: error, tone: 'destructive' });
     // Why somebody was left out is never said: it could be that they said no.
@@ -119,8 +123,8 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
               bare
               nudge={{
                 id: 'draft', kind, status: 'open', friend: nickname ?? 'You', sent: false, note: note.trim() || null, tone, due: null, href: null, created_at: now.toISOString(),
-                work: { title: item.title, type: item.type, image: item.image_url ?? null, since: item.created_at },
-                days: sortedDays.length ? sortedDays : [evenings[0]],
+                work: item,
+                days: kind === 'together' ? sortedDays : [],
                 offers: picked.length ? picked : [{ title: '…', type: item.type, image: null }],
               }}
             />
@@ -148,8 +152,9 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
           </div>
         </div>
         <div className="min-w-0 space-y-6">
-          <div role="group" aria-label="Kind of nudge" className="grid grid-cols-2 gap-2">
-            {KINDS.map((k) => (
+          <div role="group" aria-label="Kind of nudge" className={`grid gap-2 ${item.id ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {/* A reminder is about a list, and this title may be in none. */}
+            {KINDS.filter((k) => item.id || k.value !== 'forgotten').map((k) => (
               <button
                 key={k.value}
                 type="button"
@@ -183,7 +188,7 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
           </div>
           {kind === 'together' && (
             <div role="group" aria-label="Evenings" className="space-y-2">
-              <p className="text-[13px] text-stone-300">Evenings you can, up to {MAX_DAYS}</p>
+              <p className="text-[13px] text-stone-300">Evenings you can, up to {MAX_DAYS}. Pick none and it says “{SOMEDAY}”</p>
               <div className="flex flex-wrap gap-2">
                 {evenings.slice(0, 10).map((d) => <ChoiceChip key={d} on={days.includes(d)} onPress={() => setDays(toggle(days, d, MAX_DAYS))}>{dayName(d, now).replace(/^./, (c) => c.toUpperCase())}</ChoiceChip>)}
               </div>
@@ -193,7 +198,7 @@ function Form({ item, userId, nickname, onClose }: { item: MediaItemWithDetails;
             <div role="group" aria-label="What you offer" className="space-y-2">
               <p className="text-[13px] text-stone-300">In return you {verb(item.type)} one of these. Pick up to {MAX_OFFERS}, they choose</p>
               {mine === null ? <Skeleton className="h-24 w-full" /> : mine.length === 0 ? (
-                <p className="text-[15px] text-stone-300">You have finished everything in this group.</p>
+                <p className="text-[15px] text-stone-300">You have nothing left to offer: everything in {item.groupId ? 'this group' : 'your groups'} is finished.</p>
               ) : (
                 <ul className="grid grid-cols-5 gap-2 p-0.5">
                   {mine.slice(0, 15).map((m) => <li key={m.id}><PosterChoice work={m} on={offers.includes(m.id)} onPress={() => setOffers(toggle(offers, m.id, MAX_OFFERS))} /></li>)}

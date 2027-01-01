@@ -1,5 +1,8 @@
 # UI Changes Log
 
+> **History, not a description of the app today.** A log of the first redesign, June 2026, no longer kept up. Later changes are in the git log. For how things are now, read
+> [.github/copilot-instructions.md](../.github/copilot-instructions.md).
+
 Date: 2026-06-01
 
 This document records frontend quality upgrades applied after the baseline audit in `docs/UI_AUDIT.md`.

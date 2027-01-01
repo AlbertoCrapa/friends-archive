@@ -1,9 +1,9 @@
 'use server';
 
 import { createClient, getUser } from '@/lib/supabase/server';
-import type { NudgeKind, NudgeTone } from '@/lib/nudges';
+import type { NudgeKind, NudgeTone, NudgeWork } from '@/lib/nudges';
 
-// Every rule is in the database functions (2026-12-31_nudges.sql): who may ask
+// Every rule is in the database functions (2026-12-31_nudges*.sql): who may ask
 // whom, how many, and what an answer may be. Here only the words for a refusal.
 const WHY: Record<string, string> = {
   too_many: 'That is a lot of nudges for one day. Try again tomorrow.',
@@ -13,10 +13,10 @@ const WHY: Record<string, string> = {
 };
 const say = (message: string) => WHY[Object.keys(WHY).find((key) => message.includes(key)) ?? ''] ?? 'Could not save. Try again.';
 
-export async function sendNudge(input: { item: string; to: string[]; kind: NudgeKind; note: string; days: string[]; offers: string[]; tone: NudgeTone | null }): Promise<{ sent: number; error: string | null }> {
+export async function sendNudge(input: { about: NudgeWork; to: string[]; kind: NudgeKind; note: string; days: string[]; offers: string[]; tone: NudgeTone | null }): Promise<{ sent: number; error: string | null }> {
   if (!(await getUser())) return { sent: 0, error: 'Not signed in.' };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('send_nudge', { p_item: input.item, p_to: input.to, p_kind: input.kind, p_note: input.note, p_days: input.days, p_offers: input.offers, p_tone: input.tone });
+  const { data, error } = await supabase.rpc(input.about.id ? 'send_nudge' : 'send_nudge_work', { ...(input.about.id ? { p_item: input.about.id } : { p_work: input.about }), p_to: input.to, p_kind: input.kind, p_note: input.note, p_days: input.days, p_offers: input.offers, p_tone: input.tone });
   return error ? { sent: 0, error: say(error.message) } : { sent: Number(data) || 0, error: null };
 }
 

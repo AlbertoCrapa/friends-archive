@@ -1,7 +1,7 @@
 'use client';
 
 import { StatusMark } from '@/components/micro/StatusMark';
-import { canTone, dayName, toneOf, verb, verbs, type Nudge } from '@/lib/nudges';
+import { SOMEDAY, canTone, dayName, toneOf, verb, verbs, type Nudge } from '@/lib/nudges';
 
 const monthOf = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { month: 'long' }) : '');
 
@@ -11,12 +11,12 @@ function NudgeWords({ nudge: i }: { nudge: Nudge }) {
   const now = new Date();
   const other = i.offers[0];
   if (i.status === 'accepted') {
-    if (i.kind === 'together') return <>You and {friend} {verb(work.type)} {work.title} <b>{dayName(i.due!, now)}</b></>;
+    if (i.kind === 'together') return <>You and {friend} {verb(work.type)} {work.title} <b>{i.days.length && i.due ? dayName(i.due, now) : SOMEDAY}</b></>;
     if (i.kind === 'swap' && i.sent && other) return <>{friend} {verbs(work.type)} {work.title}, you {verb(other.type)} <b>{other.title}</b></>;
     if (i.kind === 'swap' && other) return <>{friend} {verbs(other.type)} {other.title}, you {verb(work.type)} <b>{work.title}</b></>;
     return <>You told {friend} you&rsquo;d {verb(work.type)} <b>{work.title}</b></>;
   }
-  if (i.kind === 'together') return <>{friend} wants to {verb(work.type)} {work.title} with you <b>{dayName(i.days[0], now)}</b></>;
+  if (i.kind === 'together') return <>{friend} wants to {verb(work.type)} {work.title} with you <b>{i.days.length ? dayName(i.days[0], now) : SOMEDAY}</b></>;
   if (i.kind === 'swap' && other) return <>{friend} {verbs(other.type)} {other.title} if you {verb(work.type)} <b>{work.title}</b></>;
   if (i.kind === 'forgotten') return <>On your list since {monthOf(work.since)}: <b>{work.title}</b></>;
   return <>{friend} thinks you&rsquo;ll love <b>{work.title}</b></>;

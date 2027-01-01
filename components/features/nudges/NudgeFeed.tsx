@@ -1,4 +1,4 @@
-import { createClient, getUser } from '@/lib/supabase/server';
+import { createClient, getUser, myNickname } from '@/lib/supabase/server';
 import type { Nudge, NudgeWork } from '@/lib/nudges';
 import { NudgeInbox } from './NudgeInbox';
 
@@ -38,6 +38,18 @@ export async function NudgeFeed() {
       href: place ? `/groups/${place.group_id}?item=${place.id}` : null,
     }];
   });
+  // Sent from outside a group. If one of yours has the title, the nudge leads there,
+  // where finishing and rating it live; if none has, it can be added to one.
+  const loose = nudges.filter((i) => !i.sent && !i.href && i.work.external_id);
+  const { data: places } = loose.length ? await supabase.from('group_members').select('groups (id, name)').eq('user_id', user.id) : { data: [] };
+  const groups = (places ?? []).flatMap((m) => (m.groups as unknown as { id: string; name: string } | null) ?? []);
+  if (groups.length) {
+    const { data: held } = await supabase.from('media_items').select('id, group_id, external_id').in('external_id', loose.map((i) => i.work.external_id!)).in('group_id', groups.map((g) => g.id));
+    for (const i of loose) {
+      const at = held?.find((m) => m.external_id === i.work.external_id);
+      if (at) i.href = `/groups/${at.group_id}?item=${at.id}`;
+    }
+  }
   // An error means the table is not there yet: the app then says nothing about nudges.
-  return <NudgeInbox nudges={nudges} ready={!error} userId={user.id} />;
+  return <NudgeInbox nudges={nudges} ready={!error} userId={user.id} nickname={await myNickname()} groups={groups} />;
 }
